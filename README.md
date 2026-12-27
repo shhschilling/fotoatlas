@@ -12,8 +12,9 @@ Metadata, previews, and map pages stay on your computer.
 
 - Reads capture dates and GPS coordinates from photo and video metadata.
 - Shows GPS-located media on an interactive map, grouped by year and album.
-- Builds an approximate location for photos without GPS when nearby
-  GPS-tagged photos or configured place rules provide a reliable anchor.
+- Builds an approximate location for media without GPS when nearby
+  GPS-tagged photos, the same trip day in another subfolder, or configured
+  place rules provide a reliable anchor.
 - Generates browser-friendly JPEG previews and optional video proxies.
 - Creates standalone offline maps for each year and a combined all-years map.
 - Displays GPX trip routes, but only for albums that actually have a matching

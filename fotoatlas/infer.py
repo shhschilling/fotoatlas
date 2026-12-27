@@ -10,6 +10,7 @@ import os
 import re
 import statistics
 import unicodedata
+from datetime import datetime
 
 GENERIC_COMPONENTS = {
     "fotos", "foto", "photos", "photo", "bilder", "bild", "pictures",
@@ -107,6 +108,14 @@ def _manual_match(path, manual):
     return None, None
 
 
+def _album_key(dirs):
+    if not dirs:
+        return ""
+    if len(dirs) >= 2 and len(dirs[0]) == 4 and dirs[0].isdigit():
+        return dirs[0] + "/" + dirs[1]
+    return dirs[0]
+
+
 def infer_approximate(gps_points, unlocated, cfg):
     """Return (approx_points, unresolved, stats).
 
@@ -121,6 +130,8 @@ def infer_approximate(gps_points, unlocated, cfg):
 
     dir_anchors = {}
     date_dir_anchors = {}
+    date_album_anchors = {}
+    album_days = {}
     name_anchors = {}
     for p in gps_points:
         try:
@@ -135,6 +146,10 @@ def infer_approximate(gps_points, unlocated, cfg):
             day = (p.get("date") or "")[:10]
             if day:
                 date_dir_anchors.setdefault((dir_key, day), []).append((lat, lon))
+                album_key = _album_key(dirs)
+                if album_key:
+                    date_album_anchors.setdefault((album_key, day), []).append((lat, lon))
+                    album_days.setdefault(album_key, set()).add(day)
         for component in set(dirs):
             key = key_for_component(component, ignore_names)
             if key:
@@ -142,7 +157,7 @@ def infer_approximate(gps_points, unlocated, cfg):
 
     approx = []
     unresolved = []
-    stats = {"manual": 0, "same-date": 0, "folder-anchor": 0, "name-anchor": 0}
+    stats = {"manual": 0, "same-date": 0, "same-album-date": 0, "nearest-album-date": 0, "folder-anchor": 0, "name-anchor": 0}
     for item in unlocated:
         path = item.get("path") or ""
         dirs = path.split("/")[:-1]
@@ -179,6 +194,41 @@ def infer_approximate(gps_points, unlocated, cfg):
                         "label": manual_label or place_label(label_component),
                         "confidence": "medium" if len(anchors) >= 2 and st[2] <= 25 else "low",
                     }
+        if found is None and dirs:
+            day = (item.get("date") or "")[:10]
+            album_key = _album_key(dirs)
+            anchors = date_album_anchors.get((album_key, day)) if day and album_key else None
+            if anchors:
+                st = _stats(anchors)
+                if st and st[2] <= max_radius:
+                    label_dir = dirs[1] if len(dirs) >= 2 and len(dirs[0]) == 4 and dirs[0].isdigit() else dirs[-1]
+                    found = {
+                        "lat": st[0], "lon": st[1], "radius": st[2],
+                        "anchors": anchors, "method": "same-album-date",
+                        "label": manual_label or place_label(label_dir),
+                        "confidence": "medium" if len(anchors) >= 2 and st[2] <= 25 else "low",
+                    }
+        if found is None and dirs:
+            try:
+                wanted = datetime.strptime(day, "%Y-%m-%d").date()
+                nearest = None
+                for other_day in sorted(album_days.get(album_key, set())):
+                    delta = abs((datetime.strptime(other_day, "%Y-%m-%d").date() - wanted).days)
+                    if 0 < delta <= 2 and (nearest is None or delta < nearest[0]):
+                        nearest = (delta, other_day)
+                if nearest is not None:
+                    anchors = date_album_anchors.get((album_key, nearest[1]))
+                    st = _stats(anchors) if anchors else None
+                    if st and st[2] <= max_radius:
+                        label_dir = dirs[1] if len(dirs) >= 2 and len(dirs[0]) == 4 and dirs[0].isdigit() else dirs[-1]
+                        found = {
+                            "lat": st[0], "lon": st[1], "radius": st[2],
+                            "anchors": anchors, "method": "nearest-album-date",
+                            "label": manual_label or place_label(label_dir),
+                            "confidence": "low",
+                        }
+            except (ValueError, TypeError):
+                pass
         if found is None and dirs:
             for i in range(len(dirs) - 1, -1, -1):
                 if not key_for_component(dirs[i], ignore_names):

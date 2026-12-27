@@ -90,6 +90,10 @@ def main():
         gps_trip = photos / "2025" / "20250705-GpsTrip"
         make_image(gps_trip / "e1.jpg", (50, 90, 140))
         make_image(gps_trip / "e2.jpg", (70, 110, 160))
+        video_dir = trip / "WhatsApp" / "Videos"
+        video_dir.mkdir(parents=True, exist_ok=True)
+        make_image(video_dir / "clip-20250701-0001.jpg", (90, 130, 170))
+        set_meta(video_dir / "clip-20250701-0001.jpg", "2025:07:01 12:04:00")
         set_meta(trip / "a.jpg", "2025:07:01 12:00:00", 60.0, 10.0)
         set_meta(trip / "a2.jpg", "2025:07:01 12:02:00", 60.005, 10.005)
         set_meta(trip / "b.jpg", "2025:07:01 12:05:00")
@@ -190,9 +194,12 @@ def main():
         run([sys.executable, "-m", "fotoatlas", "-c", str(cfg_path), "update", "--workers", "2"])
         points = json.loads((lib / "data" / "photo_points.json").read_text(encoding="utf-8"))
         assert len(points["points"]) == 5, points["status"]
-        assert len(points["approx_points"]) == 2, [p["path"] for p in points["approx_points"]]
+        assert len(points["approx_points"]) == 3, [p["path"] for p in points["approx_points"]]
         methods = sorted(p.get("method") for p in points["approx_points"])
-        assert methods == ["manual-place", "same-date"], methods
+        assert methods == ["manual-place", "same-album-date", "same-date"], methods
+        video_point = [p for p in points["approx_points"] if p["path"].endswith("clip-20250701-0001.jpg")][0]
+        assert abs(video_point["lat"] - 60.0025) < 0.01, video_point
+        assert abs(video_point["lon"] - 10.0025) < 0.01, video_point
         assert len(points["unlocated"]) == 1, points["unlocated"]
         assert (lib / "index.html").is_file()
         assert (lib / "all-years.html").is_file()
@@ -201,7 +208,7 @@ def main():
         assert (lib / "offline_basemap.js").is_file()
         assert not list((lib / "previews").rglob("*.jpg")) == []
         travel = json.loads((lib / "data" / "travel_data.json").read_text(encoding="utf-8"))
-        assert travel["years"]["2025"]["count"] == 7, travel["summary"]
+        assert travel["years"]["2025"]["count"] == 8, travel["summary"]
         albums = travel["years"]["2025"]["albums"]
         routed = [a for a in albums if a.get("routes")]
         assert len(routed) == 2, [(a["name"], a.get("routes")) for a in albums]
@@ -224,7 +231,7 @@ def main():
         assert "window.TRAVEL_DATA" in html_text
         assert "/*__DATA_JS__*/" not in html_text
         dry = run([sys.executable, "-m", "fotoatlas", "-c", str(cfg_path), "write-approx-gps"])
-        assert "would write approximate GPS to 2" in dry, dry
+        assert "would write approximate GPS to 3" in dry, dry
 
         # Backup sync: build a target, then add/rename/change files.
         shutil.copytree(photos, backup)

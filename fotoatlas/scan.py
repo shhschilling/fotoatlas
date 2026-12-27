@@ -50,6 +50,16 @@ def fallback_date_from_path(rel):
     return None
 
 
+def fallback_media_date(rel):
+    dt = fallback_date_from_path(rel)
+    if dt is None:
+        return None
+    folder_year = fallback_year_from_path(rel)
+    if folder_year is not None and dt.year != folder_year:
+        return None
+    return dt
+
+
 def run_scan(cfg, snapshot=None):
     lib = Path(cfg["library_dir"])
     snap_path = Path(snapshot) if snapshot else latest_snapshot(lib)
@@ -80,7 +90,7 @@ def run_scan(cfg, snapshot=None):
             status["dataless"] += 1
             continue
         info = read_metadata(str(root / rel), ext, kind)
-        dt = info.get("dt") or fallback_date_from_path(rel)
+        dt = info.get("dt") or fallback_media_date(rel)
         year = dt.year if dt else year_fallback
         if year is None:
             status["no_year_or_date"] += 1
