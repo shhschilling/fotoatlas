@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""End-to-end smoke test for the generic Photo Atlas workflow."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def run(args, check=True):
+    proc = subprocess.run(
+        args, cwd=str(ROOT), capture_output=True, text=True, timeout=300
+    )
+    if check and proc.returncode != 0:
+        print(proc.stdout)
+        print(proc.stderr, file=sys.stderr)
+        raise RuntimeError(f"command failed ({proc.returncode}): {' '.join(args)}")
+    return proc.stdout
+
+
+def exiftool_path():
+    for path in ("/opt/homebrew/bin/exiftool", "/usr/local/bin/exiftool"):
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def make_image(path, color, size=(640, 480)):
+    from PIL import Image
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", size, color).save(path, "JPEG")
+
+
+def set_meta(path, date, lat=None, lon=None):
+    exe = exiftool_path()
+    if not exe:
+        raise RuntimeError("ExifTool is required for this smoke test")
+    cmd = [
+        exe, "-overwrite_original", "-q",
+        f"-DateTimeOriginal={date}", f"-CreateDate={date}",
+    ]
+    if lat is not None and lon is not None:
+        cmd += [
+            f"-GPSLatitude={abs(lat)}", f"-GPSLatitudeRef={'N' if lat >= 0 else 'S'}",
+            f"-GPSLongitude={abs(lon)}", f"-GPSLongitudeRef={'E' if lon >= 0 else 'W'}",
+            "-GPSMapDatum=WGS-84",
+        ]
+    cmd.append(str(path))
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr or proc.stdout)
+
+
+def main():
+    if not exiftool_path():
+        print("SKIP: ExifTool not installed")
+        return 0
+    try:
+        import PIL  # noqa: F401
+    except Exception:
+        print("SKIP: Pillow not installed")
+        return 0
+
+    with tempfile.TemporaryDirectory(prefix="fotoatlas-smoke-") as td:
+        base = Path(td)
+        photos = base / "photos"
+        lib = base / "atlas"
+        backup = base / "backup"
+        trip = photos / "2025" / "20250701-Norway"
+        make_image(trip / "a.jpg", (30, 80, 160))
+        make_image(trip / "b.jpg", (80, 120, 180))
+        make_image(photos / "2025" / "20250702-Other" / "c.jpg", (60, 140, 90))
+        make_image(photos / "2025" / "20250703-Rename" / "source_name.jpg", (140, 80, 60))
+        make_image(photos / "2025" / "20250704-Unknown" / "d.jpg", (100, 100, 100))
+        set_meta(trip / "a.jpg", "2025:07:01 12:00:00", 60.0, 10.0)
+        set_meta(trip / "b.jpg", "2025:07:01 12:05:00")
+        set_meta(photos / "2025" / "20250702-Other" / "c.jpg", "2025:07:02 09:00:00")
+        set_meta(photos / "2025" / "20250703-Rename" / "source_name.jpg", "2025:07:03 10:00:00")
+        set_meta(photos / "2025" / "20250704-Unknown" / "d.jpg", "2025:07:04 11:00:00")
+        (photos / "2025" / "changed.txt").write_text("old", encoding="utf-8")
+
+        cfg = {
+            "title": "Smoke Test Atlas",
+            "photos_root": str(photos),
+            "library_dir": str(lib),
+            "filters": {
+                "top_level_allow_globs": ["2025"],
+                "exclude_globs": ["**/Private/**"],
+                "exclude_dir_names": [],
+                "include_extensions": [],
+                "skip_screenshots": True,
+            },
+            "places": {
+                "ignore_names": ["Test Person"],
+                "manual": {
+                    "Manual Town": {
+                        "aliases": ["Other"],
+                        "lat": 1.0,
+                        "lon": 2.0,
+                        "radius_km": 5,
+                        "confidence": "high",
+                    }
+                },
+                "max_anchor_radius_km": 100,
+                "allow_folder_name_anchors": True,
+            },
+            "previews": {"max_side": 320, "quality": 70, "fallback_roots": []},
+            "video": {"fallback_roots": []},
+            "map": {"helper_url": "", "show_approx_labels": True},
+            "backup": {
+                "target_root": str(backup),
+                "mirror_globs": ["2025/20250701-Norway/**"],
+                "exclude_globs": [],
+                "exclude_dir_names": [],
+                "archive_conflicts": True,
+                "archive_dir": "_smartsync_conflicts",
+            },
+            "approximate_gps": {
+                "marker": "APPROXIMATE - Test",
+                "area": "Approximate location; not measured GPS",
+            },
+        }
+        cfg_path = base / "config.json"
+        cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+        # Pipeline
+        run([sys.executable, "-m", "fotoatlas", "-c", str(cfg_path), "update", "--workers", "2"])
+        points = json.loads((lib / "data" / "photo_points.json").read_text(encoding="utf-8"))
+        assert len(points["points"]) == 1, points["status"]
+        assert len(points["approx_points"]) == 2, [p["path"] for p in points["approx_points"]]
+        methods = sorted(p.get("method") for p in points["approx_points"])
+        assert methods == ["manual-place", "same-date"], methods
+        assert len(points["unlocated"]) == 2, points["unlocated"]
+        assert (lib / "index.html").is_file()
+        assert (lib / "all-years.html").is_file()
+        assert (lib / "site" / "index.html").is_file()
+        assert (lib / "by-year" / "2025.html").is_file()
+        assert (lib / "offline_basemap.js").is_file()
+        assert not list((lib / "previews").rglob("*.jpg")) == []
+        travel = json.loads((lib / "data" / "travel_data.json").read_text(encoding="utf-8"))
+        assert travel["years"]["2025"]["count"] == 3, travel["summary"]
+        html_text = (lib / "site" / "index.html").read_text(encoding="utf-8")
+        assert "window.TRAVEL_DATA" in html_text
+        assert "/*__DATA_JS__*/" not in html_text
+        dry = run([sys.executable, "-m", "fotoatlas", "-c", str(cfg_path), "write-approx-gps"])
+        assert "would write approximate GPS to 2" in dry, dry
+
+        # Backup sync: build a target, then add/rename/change files.
+        shutil.copytree(photos, backup)
+        extra = backup / "2025" / "20250701-Norway" / "extra.txt"
+        extra.write_text("remove only in mirror region", encoding="utf-8")
+        keep = backup / "2025" / "keep-me.txt"
+        keep.write_text("keep target-only file outside mirror", encoding="utf-8")
+        old_name = backup / "2025" / "20250703-Rename" / "old_name.jpg"
+        os.rename(backup / "2025" / "20250703-Rename" / "source_name.jpg", old_name)
+        source_mtime = (photos / "2025" / "20250703-Rename" / "source_name.jpg").stat()
+        os.utime(old_name, ns=(source_mtime.st_atime_ns, source_mtime.st_mtime_ns))
+        (photos / "2025" / "changed.txt").write_text("old plus new content", encoding="utf-8")
+
+        run([sys.executable, "-m", "fotoatlas", "-c", str(cfg_path), "sync"])
+        plans = sorted((lib / "data").glob("backup_plan_*.json"))
+        assert plans, "no backup plan generated"
+        plan_path = plans[-1]
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        assert plan["summary"]["deleted_files"] == 1, plan["summary"]
+        assert plan["deletions"] == ["2025/20250701-Norway/extra.txt"], plan["deletions"]
+        assert plan["summary"]["updates"] == 1, plan["summary"]
+        assert plan["updates"][0]["path"] == "2025/changed.txt"
+        assert plan["summary"]["renames"] == 1, plan["summary"]
+        assert plan["renames"][0]["old"].endswith("old_name.jpg")
+        assert plan["renames"][0]["new"].endswith("source_name.jpg")
+        assert plan["summary"]["copies"] == 0, plan["summary"]
+
+        run([sys.executable, "-m", "fotoatlas", "-c", str(cfg_path), "sync", "--apply", str(plan_path)])
+        assert not extra.exists()
+        assert keep.exists()
+        assert (backup / "2025" / "20250703-Rename" / "source_name.jpg").exists()
+        assert not old_name.exists()
+        assert (backup / "2025" / "changed.txt").read_text(encoding="utf-8") == "old plus new content"
+        archive = backup / "_smartsync_conflicts" / plan["stamp"] / "2025" / "changed.txt"
+        assert archive.read_text(encoding="utf-8") == "old", archive
+        assert (photos / "2025" / "changed.txt").read_text(encoding="utf-8") == "old plus new content"
+        print("SMOKE TEST OK")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

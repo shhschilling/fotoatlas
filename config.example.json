@@ -1,0 +1,54 @@
+{
+  "title": "My Photo Atlas",
+  "photos_root": "/Users/Example/Photos",
+  "library_dir": "/Users/Example/PhotoAtlas",
+  "filters": {
+    "top_level_allow_globs": ["*"],
+    "exclude_globs": [
+      "**/Private/**"
+    ],
+    "exclude_dir_names": [],
+    "include_extensions": [],
+    "skip_screenshots": true
+  },
+  "places": {
+    "ignore_names": ["Unknown Person", "Some Organization"],
+    "manual": {
+      "Kyoto": {
+        "aliases": ["Kyoto", "Kyoto Trip"],
+        "lat": 35.0116,
+        "lon": 135.7681,
+        "radius_km": 20,
+        "confidence": "medium"
+      }
+    },
+    "max_anchor_radius_km": 100,
+    "allow_folder_name_anchors": true
+  },
+  "previews": {
+    "max_side": 1200,
+    "quality": 78,
+    "fallback_roots": []
+  },
+  "video": {
+    "fallback_roots": []
+  },
+  "map": {
+    "helper_url": "",
+    "show_approx_labels": true
+  },
+  "backup": {
+    "target_root": "/Volumes/Backup/Photos",
+    "mirror_globs": [
+      "2025/20250701-Norway/**"
+    ],
+    "exclude_globs": [],
+    "exclude_dir_names": [],
+    "archive_conflicts": true,
+    "archive_dir": "_smartsync_conflicts"
+  },
+  "approximate_gps": {
+    "marker": "APPROXIMATE - Photo Atlas folder/date inference",
+    "area": "Approximate location; not measured GPS"
+  }
+}
