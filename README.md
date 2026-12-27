@@ -16,6 +16,8 @@ Metadata, previews, and map pages stay on your computer.
   GPS-tagged photos or configured place rules provide a reliable anchor.
 - Generates browser-friendly JPEG previews and optional video proxies.
 - Creates standalone offline maps for each year and a combined all-years map.
+- Displays GPX trip routes, but only for albums that actually have a matching
+  GPX file.
 - Keeps a backup folder or disk in sync with a dry-run plan before changes.
 - Supports additive backups, configurable mirror regions, and conflict
   archiving.
@@ -122,6 +124,26 @@ configuration file when they are not absolute.
 - `backup.exclude_globs`: additional backup exclusions.
 - `previews.fallback_roots`: alternate locations for preview sources.
 - `video.fallback_roots`: alternate locations for video proxy sources.
+- `gpx.enabled`: enable or disable GPX route import.
+- `gpx.roots`: folders searched recursively for `.gpx` files. Empty means
+  `photos_root`.
+- `gpx.mappings`: explicit GPX files for albums, e.g.
+  `{"file": "/path/track.gpx", "year": "2025", "album": "20250701-Norway"}`.
+- `gpx.max_gap_hours`: split a GPX segment when the time gap is larger.
+
+## GPX routes
+
+GPX routes are optional. Photo Atlas searches `gpx.roots` for `.gpx` files and
+maps them to trips in two ways:
+
+- A GPX file placed inside a trip folder automatically belongs to that album.
+- A file elsewhere can be assigned explicitly in `gpx.mappings`.
+
+Routes are only drawn while an album with a matching GPX route is selected.
+Albums without GPX stay unchanged. Tracks are split by track segment, calendar
+day, and `gpx.max_gap_hours`; arrows show the travel direction. Route lines
+appear only when the corresponding trip is active, so the normal year view
+stays uncluttered.
 
 ## Backup behavior
 

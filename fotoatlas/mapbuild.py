@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
+from .gpx import attach_gpx_routes
+
 ASSET_DIR = Path(__file__).resolve().parent.parent / "assets"
 
 
@@ -271,6 +273,7 @@ def run_build(cfg):
         print("no located points; wrote a placeholder index.html", flush=True)
         return {"years": 0, "points": 0}
 
+    route_summary = attach_gpx_routes(cfg, years)
     basemap = ASSET_DIR / "offline_basemap.js"
     target_basemap = lib / "offline_basemap.js"
     if not target_basemap.exists() or target_basemap.stat().st_size != basemap.stat().st_size:
@@ -288,6 +291,7 @@ def run_build(cfg):
                 "scanned_files": raw.get("total_files_considered"),
                 "geotagged_items": sum(1 for p in points if not p.get("approx")),
                 "approximate_items": sum(1 for p in points if p.get("approx")),
+                "gpx_routes": route_summary.get("routes", 0),
                 "first_year": min(int(y) for y in years),
                 "last_year": max(int(y) for y in years),
             },
@@ -334,6 +338,7 @@ def run_build(cfg):
                 "scanned_files": raw.get("total_files_considered"),
                 "geotagged_items": ydata["gps_count"],
                 "approximate_items": ydata["approx_count"],
+                "gpx_routes": sum(len(a.get("routes", [])) for a in ydata.get("albums", [])),
                 "first_year": year,
                 "last_year": year,
             },
@@ -353,6 +358,7 @@ def run_build(cfg):
     summary = {
         "years": len(years),
         "items": len(points),
+        "gpx": route_summary,
         "by_year": {y: years[str(y)]["count"] for y in sorted(int(k) for k in years)},
     }
     print(json.dumps(summary, ensure_ascii=False), flush=True)

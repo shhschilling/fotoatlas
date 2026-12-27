@@ -211,6 +211,7 @@ h1 {
 .album-title { font-size: 12.6px; line-height: 1.32; font-weight: 660; color: #303a46; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .album-sub { font-size: 10.3px; line-height: 1.3; color: #8d949d; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .album-year-chip { flex: none; font-size: 9.5px; font-weight: 750; color: #848b95; background: rgba(255, 255, 255, .8); border: 1px solid #ece4da; border-radius: 6px; padding: 1px 5px; font-variant-numeric: tabular-nums; }
+.album-route-chip { flex: none; font-size: 9px; font-weight: 800; letter-spacing: .3px; color: #b45309; background: #ffedd5; border: 1px solid #fed7aa; border-radius: 6px; padding: 1px 5px; }
 .album-arrow { flex: none; width: 18px; height: 18px; display: grid; place-items: center; color: #bdb5ad; transition: transform .18s ease, color .18s ease; }
 .album-item:hover .album-arrow { color: #8a8f97; transform: translateX(1px); }
 .album-item.is-active .album-arrow { color: #f25c75; transform: rotate(90deg); }
@@ -218,6 +219,10 @@ h1 {
 .sidebar-foot { flex: none; margin-top: 9px; padding-top: 9px; border-top: 1px solid #eee6dd; display: flex; flex-direction: column; gap: 4px; color: #9398a0; font-size: 9.8px; line-height: 1.42; }
 .foot-dot { display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: #54c08a; box-shadow: 0 0 0 3px rgba(84, 192, 138, .14); vertical-align: 1px; }
 .credits { opacity: .82; }
+
+/* ---------- GPX route layer ---------- */
+.route-arrow-wrap { background: transparent; border: 0; }
+.route-arrow { width: 16px; height: 16px; display: grid; place-items: center; color: #ea580c; filter: drop-shadow(0 1px 1px rgba(255, 255, 255, .9)); }
 
 /* ---------- Map area ---------- */
 .map-wrap { position: relative; flex: 1 1 auto; min-width: 0; height: 100%; overflow: hidden; background: #cfe4e9; }

@@ -48,6 +48,12 @@ DEFAULTS = {
         "helper_url": "",
         "show_approx_labels": True,
     },
+    "gpx": {
+        "enabled": True,
+        "roots": [],
+        "mappings": [],
+        "max_gap_hours": 6,
+    },
     "backup": {
         "target_root": "",
         "mirror_globs": [],
@@ -103,6 +109,12 @@ def load_config(path):
     cfg["video"]["fallback_roots"] = [
         _resolve(base, x) for x in cfg["video"].get("fallback_roots", [])
     ]
+    cfg["gpx"]["roots"] = [
+        _resolve(base, x) for x in cfg["gpx"].get("roots", [])
+    ]
+    for mapping in cfg["gpx"].get("mappings", []):
+        if isinstance(mapping, dict) and mapping.get("file"):
+            mapping["file"] = _resolve(base, mapping["file"])
     cfg["backup"]["target_root"] = _resolve(base, cfg["backup"].get("target_root", ""))
     exts = cfg["filters"].get("include_extensions") or DEFAULT_EXTENSIONS
     cfg["filters"]["include_extensions"] = sorted({str(x).lower() for x in exts})

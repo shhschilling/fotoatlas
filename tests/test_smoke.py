@@ -89,9 +89,39 @@ def main():
         set_meta(trip / "a.jpg", "2025:07:01 12:00:00", 60.0, 10.0)
         set_meta(trip / "b.jpg", "2025:07:01 12:05:00")
         set_meta(photos / "2025" / "20250702-Other" / "c.jpg", "2025:07:02 09:00:00")
-        set_meta(photos / "2025" / "20250703-Rename" / "source_name.jpg", "2025:07:03 10:00:00")
+        set_meta(photos / "2025" / "20250703-Rename" / "source_name.jpg", "2025:07:03 10:00:00", 47.0, 8.0)
         set_meta(photos / "2025" / "20250704-Unknown" / "d.jpg", "2025:07:04 11:00:00")
         (photos / "2025" / "changed.txt").write_text("old", encoding="utf-8")
+        (trip / "track.gpx").write_text(
+            """<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Photo Atlas test" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk><name>Norway test track</name>
+    <trkseg>
+      <trkpt lat="60.00" lon="10.00"><time>2025-07-01T12:00:00Z</time></trkpt>
+      <trkpt lat="60.01" lon="10.01"><time>2025-07-01T13:00:00Z</time></trkpt>
+    </trkseg>
+    <trkseg>
+      <trkpt lat="60.02" lon="10.02"><time>2025-07-02T09:00:00Z</time></trkpt>
+      <trkpt lat="60.03" lon="10.03"><time>2025-07-02T10:00:00Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>
+""",
+            encoding="utf-8",
+        )
+        tracks = base / "tracks"
+        tracks.mkdir(parents=True, exist_ok=True)
+        (tracks / "rename.gpx").write_text(
+            """<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Photo Atlas test" xmlns="http://www.topografix.com/GPX/1/1">
+  <rte><name>Rename test route</name>
+    <rtept lat="47.00" lon="8.00"><time>2025-07-03T10:00:00Z</time></rtept>
+    <rtept lat="47.01" lon="8.01"><time>2025-07-03T11:00:00Z</time></rtept>
+  </rte>
+</gpx>
+""",
+            encoding="utf-8",
+        )
 
         cfg = {
             "title": "Smoke Test Atlas",
@@ -121,6 +151,18 @@ def main():
             "previews": {"max_side": 320, "quality": 70, "fallback_roots": []},
             "video": {"fallback_roots": []},
             "map": {"helper_url": "", "show_approx_labels": True},
+            "gpx": {
+                "enabled": True,
+                "roots": [],
+                "mappings": [
+                    {
+                        "file": str(tracks / "rename.gpx"),
+                        "year": "2025",
+                        "album": "20250703-Rename",
+                    }
+                ],
+                "max_gap_hours": 6,
+            },
             "backup": {
                 "target_root": str(backup),
                 "mirror_globs": ["2025/20250701-Norway/**"],
@@ -140,11 +182,11 @@ def main():
         # Pipeline
         run([sys.executable, "-m", "fotoatlas", "-c", str(cfg_path), "update", "--workers", "2"])
         points = json.loads((lib / "data" / "photo_points.json").read_text(encoding="utf-8"))
-        assert len(points["points"]) == 1, points["status"]
+        assert len(points["points"]) == 2, points["status"]
         assert len(points["approx_points"]) == 2, [p["path"] for p in points["approx_points"]]
         methods = sorted(p.get("method") for p in points["approx_points"])
         assert methods == ["manual-place", "same-date"], methods
-        assert len(points["unlocated"]) == 2, points["unlocated"]
+        assert len(points["unlocated"]) == 1, points["unlocated"]
         assert (lib / "index.html").is_file()
         assert (lib / "all-years.html").is_file()
         assert (lib / "site" / "index.html").is_file()
@@ -152,7 +194,19 @@ def main():
         assert (lib / "offline_basemap.js").is_file()
         assert not list((lib / "previews").rglob("*.jpg")) == []
         travel = json.loads((lib / "data" / "travel_data.json").read_text(encoding="utf-8"))
-        assert travel["years"]["2025"]["count"] == 3, travel["summary"]
+        assert travel["years"]["2025"]["count"] == 4, travel["summary"]
+        albums = travel["years"]["2025"]["albums"]
+        routed = [a for a in albums if a.get("routes")]
+        assert len(routed) == 2, [(a["name"], a.get("routes")) for a in albums]
+        norway = [a for a in routed if a["name"] == "20250701-Norway"][0]
+        rename = [a for a in routed if a["name"] == "20250703-Rename"][0]
+        segments = norway["routes"][0]["segments"]
+        assert len(segments) == 2, segments
+        assert all(len(s["points"]) == 2 for s in segments)
+        assert len(rename["routes"]) == 1
+        assert len(rename["routes"][0]["segments"]) == 1
+        other = [a for a in albums if a["name"] == "20250702-Other"][0]
+        assert not other.get("routes"), other.get("routes")
         html_text = (lib / "site" / "index.html").read_text(encoding="utf-8")
         assert "window.TRAVEL_DATA" in html_text
         assert "/*__DATA_JS__*/" not in html_text

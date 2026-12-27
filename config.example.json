@@ -37,6 +37,12 @@
     "helper_url": "",
     "show_approx_labels": true
   },
+  "gpx": {
+    "enabled": true,
+    "roots": [],
+    "mappings": [],
+    "max_gap_hours": 6
+  },
   "backup": {
     "target_root": "/Volumes/Backup/Photos",
     "mirror_globs": [
