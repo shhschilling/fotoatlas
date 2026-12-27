@@ -1,7 +1,8 @@
 """Metadata extraction for images and videos.
 
 Generic subset of the extraction logic used in the original workflow:
-Pillow (images), macOS mdls/Spotlight metadata, and ExifTool (optional).
+Pillow (images), ExifTool (optional, cross-platform), and macOS mdls as an
+optional fallback where available.
 Online-only placeholders are never opened by the caller.
 """
 from __future__ import annotations
@@ -10,6 +11,7 @@ import json
 import os
 import plistlib
 import re
+import shutil
 import subprocess
 from datetime import datetime
 
@@ -29,7 +31,14 @@ VIDEO_EXTS = {
 
 
 def _exiftool_path():
-    for candidate in ("/opt/homebrew/bin/exiftool", "/usr/local/bin/exiftool"):
+    found = shutil.which("exiftool")
+    if found:
+        return found
+    for candidate in (
+        "/opt/homebrew/bin/exiftool",
+        "/usr/local/bin/exiftool",
+        r"C:\Program Files\ExifTool\exiftool.exe",
+    ):
         if os.path.isfile(candidate):
             return candidate
     return None

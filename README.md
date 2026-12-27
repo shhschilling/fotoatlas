@@ -1,6 +1,6 @@
 # Photo Atlas
 
-A local-first photo map and safe backup workflow for macOS.
+A local-first photo map and safe backup workflow for Windows, macOS, and Linux.
 
 Your photos stay on your Mac. Photo Atlas reads their metadata, builds a
 private offline map, and keeps an external-disk backup in sync without
@@ -23,8 +23,9 @@ uploading anything to a cloud service.
 
 1. **Snapshot** — freezes the visible media list (path, size, mtime,
    online-only flag). Photos are never copied.
-2. **Scan** — reads date and GPS from EXIF (Pillow), macOS metadata, or
-   ExifTool. Photos without GPS are conservatively located using GPS-tagged
+2. **Scan** — reads date and GPS from EXIF (Pillow) or ExifTool; on macOS,
+   Spotlight metadata is used as an optional fallback. Photos without GPS are
+   conservatively located using GPS-tagged
    neighbours in the same folder and configured place aliases; results remain
    marked as “approximate”.
 3. **Previews** — creates small JPEG previews. Originals are never modified.
@@ -36,10 +37,11 @@ uploading anything to a cloud service.
 
 ## Requirements
 
-- macOS or another environment with Python 3.9+
+- Windows, macOS, or Linux with Python 3.9+
 - Pillow for image metadata and previews (`pip install -r requirements.txt`)
 - ExifTool optional, recommended for video metadata and approximate-GPS writes
-- Video proxy conversion uses macOS `avconvert` or VLC
+- ffmpeg optional for legacy video proxies on every platform; macOS can fall
+  back to `avconvert` or VLC
 
 ## Quick start
 
@@ -125,7 +127,7 @@ ExifTool only updates photos without existing GPS tags and marks the values as
 - Location sources are GPS, folder anchors, and `places.manual`; there is no
   network geocoding.
 - No automatic GPX/Timeline import.
-- Video proxies are macOS-only.
+- Video proxies need ffmpeg (or VLC/avconvert on macOS).
 - Online-only files are not downloaded; they remain unlocated or unverified
   records.
 - A signed app bundle and licensing/checkout flow are not included yet.

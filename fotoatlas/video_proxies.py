@@ -1,9 +1,14 @@
-"""Create browser-playable MP4 proxies for legacy video formats on macOS."""
+"""Create browser-playable MP4 proxies for legacy video formats.
+
+Uses ffmpeg when available (Windows, macOS, Linux). On macOS it can fall back
+to avconvert and VLC; VLC is also supported on Windows when installed.
+"""
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -39,41 +44,78 @@ def convert(task):
         return "skipped", rel, 0, None
     tmp = out.with_name(f"{out.stem}.{os.getpid()}.tmp.mp4")
     try:
-        proc = subprocess.run(
-            [
-                "/usr/bin/avconvert", "--source", str(source),
-                "--preset", "Preset960x540", "--output", str(tmp), "--replace",
-            ],
-            capture_output=True, text=True, timeout=1800,
-        )
-        if proc.returncode != 0 or not tmp.exists() or tmp.stat().st_size <= 1000:
-            message = (proc.stderr or proc.stdout or "avconvert failed").strip().replace("\n", " ")
-            vlc = Path("/Applications/VLC.app/Contents/MacOS/VLC")
-            if vlc.is_file():
+        messages = []
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg:
+            try:
+                proc = subprocess.run(
+                    [
+                        ffmpeg, "-y", "-loglevel", "error", "-i", str(source),
+                        "-vf", "scale=960:540:force_original_aspect_ratio=decrease:force_divisible_by=2",
+                        "-c:v", "libx264", "-preset", "medium", "-crf", "23",
+                        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+                        str(tmp),
+                    ],
+                    capture_output=True, text=True, timeout=1800,
+                )
+                if proc.returncode == 0 and tmp.exists() and tmp.stat().st_size > 1000:
+                    os.replace(tmp, out)
+                    return "written-ffmpeg", rel, out.stat().st_size, None
+                messages.append(
+                    "ffmpeg: " + (proc.stderr or proc.stdout or "failed").strip().replace("\n", " ")[-160:]
+                )
+            except Exception as exc:
+                messages.append(f"ffmpeg {type(exc).__name__}: {str(exc)[:100]}")
+            try:
                 if tmp.exists():
                     tmp.unlink()
-                route = (
-                    "#transcode{vcodec=h264,vb=1200,acodec=mp4a,ab=128,"
-                    "channels=2,samplerate=44100}:std{access=file,mux=mp4,dst="
-                    + str(tmp) + "}"
+            except OSError:
+                pass
+        if os.path.isfile("/usr/bin/avconvert"):
+            proc = subprocess.run(
+                [
+                    "/usr/bin/avconvert", "--source", str(source),
+                    "--preset", "Preset960x540", "--output", str(tmp), "--replace",
+                ],
+                capture_output=True, text=True, timeout=1800,
+            )
+            if proc.returncode == 0 and tmp.exists() and tmp.stat().st_size > 1000:
+                os.replace(tmp, out)
+                return "written-avconvert", rel, out.stat().st_size, None
+            messages.append(
+                "avconvert: " + (proc.stderr or proc.stdout or "failed").strip().replace("\n", " ")[-160:]
+            )
+        vlc_candidates = [
+            Path("/Applications/VLC.app/Contents/MacOS/VLC"),
+            Path(r"C:\Program Files\VideoLAN\VLC\vlc.exe"),
+            Path(r"C:\Program Files (x86)\VideoLAN\VLC\vlc.exe"),
+        ]
+        vlc = next((candidate for candidate in vlc_candidates if candidate.is_file()), None)
+        if vlc:
+            if tmp.exists():
+                tmp.unlink()
+            route = (
+                "#transcode{vcodec=h264,vb=1200,acodec=mp4a,ab=128,"
+                "channels=2,samplerate=44100}:std{access=file,mux=mp4,dst="
+                + str(tmp) + "}"
+            )
+            try:
+                vproc = subprocess.run(
+                    [
+                        str(vlc), "-I", "dummy", "--play-and-exit",
+                        "--sout", route, str(source), "vlc://quit",
+                    ],
+                    capture_output=True, text=True, timeout=1800,
                 )
-                try:
-                    vproc = subprocess.run(
-                        [
-                            str(vlc), "-I", "dummy", "--play-and-exit",
-                            "--sout", route, str(source), "vlc://quit",
-                        ],
-                        capture_output=True, text=True, timeout=1800,
-                    )
-                    if vproc.returncode == 0 and tmp.exists() and tmp.stat().st_size > 1000:
-                        os.replace(tmp, out)
-                        return "written-vlc", rel, out.stat().st_size, None
-                    message += " | VLC: " + (vproc.stderr or vproc.stdout or "failed").strip().replace("\n", " ")[-100:]
-                except Exception as exc:
-                    message += f" | VLC {type(exc).__name__}: {str(exc)[:100]}"
-            return "failed", rel, 0, message[:220]
-        os.replace(tmp, out)
-        return "written", rel, out.stat().st_size, None
+                if vproc.returncode == 0 and tmp.exists() and tmp.stat().st_size > 1000:
+                    os.replace(tmp, out)
+                    return "written-vlc", rel, out.stat().st_size, None
+                messages.append(
+                    "VLC: " + (vproc.stderr or vproc.stdout or "failed").strip().replace("\n", " ")[-100:]
+                )
+            except Exception as exc:
+                messages.append(f"VLC {type(exc).__name__}: {str(exc)[:100]}")
+        return "failed", rel, 0, " | ".join(messages)[:300] or "No video converter found (install ffmpeg)"
     except Exception as exc:
         return "failed", rel, 0, f"{type(exc).__name__}: {str(exc)[:180]}"
     finally:

@@ -26,7 +26,14 @@ def run(args, check=True):
 
 
 def exiftool_path():
-    for path in ("/opt/homebrew/bin/exiftool", "/usr/local/bin/exiftool"):
+    found = shutil.which("exiftool")
+    if found:
+        return found
+    for path in (
+        "/opt/homebrew/bin/exiftool",
+        "/usr/local/bin/exiftool",
+        r"C:\Program Files\ExifTool\exiftool.exe",
+    ):
         if os.path.isfile(path):
             return path
     return None

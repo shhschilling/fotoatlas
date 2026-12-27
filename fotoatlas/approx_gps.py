@@ -9,6 +9,7 @@ import argparse
 import csv
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -23,9 +24,16 @@ WRITABLE_EXTS = {
 
 
 def _exiftool():
-    for exe in ("/opt/homebrew/bin/exiftool", "/usr/local/bin/exiftool"):
-        if os.path.isfile(exe):
-            return exe
+    exe = shutil.which("exiftool")
+    if exe:
+        return exe
+    for path in (
+        "/opt/homebrew/bin/exiftool",
+        "/usr/local/bin/exiftool",
+        r"C:\Program Files\ExifTool\exiftool.exe",
+    ):
+        if os.path.isfile(path):
+            return path
     raise RuntimeError("ExifTool not found")
 
 
