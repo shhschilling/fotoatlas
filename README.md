@@ -1,127 +1,126 @@
-# Photo Atlas (generischer Workflow-Klon)
+# Photo Atlas (generic workflow clone)
 
-Lokale Foto-Reisekarte mit sicherem Festplatten-Backup. Dieses Projekt ist eine
-generische Adaption des bestehenden Reisekarten-Workflows: gleiche Pipeline,
-gleiche Karten-UI, aber **ohne persönliche Pfade, Namen oder Sonderregeln**.
-Alle Ausschlüsse, Schreibweisen und Spiegel-Bereiche kommen aus einer
-Konfigurationsdatei.
+A local photo travel map with safe external-disk backup. This project is a
+generic adaptation of the existing photo-map workflow: the same pipeline and
+map UI, but with **no personal paths, names, or special-case rules**. All
+exclusions, naming conventions, and mirror regions come from a configuration
+file.
 
 ## Pipeline
 
-1. **Snapshot** — friert die sichtbare Medienliste ein (Pfad, Größe, mtime,
-   Online-only-Flag). Fotos werden nicht kopiert.
-2. **Scan** — liest Datum/GPS aus EXIF (Pillow), macOS-Metadaten oder ExifTool.
-   Fotos ohne GPS werden konservativ über GPS-Nachbarn im selben Ordner bzw.
-   konfigurierte Orts-Aliase verortet; Ergebnisse bleiben als „approximate“
-   markiert.
-3. **Previews** — erzeugt kleine JPEG-Vorschauen. Originale werden nie
-   verändert.
-4. **Build** — baut eigenständige Offline-Karten (Leaflet + eingebettete
-   Vektorbasemap) pro Jahr und eine Jahresübersicht.
-5. **Sync** — optionaler Abgleich zu einem Backup-Ziel: Dry-Run-Plan, dann
-   Apply. Standardmäßig additiv; Löschen nur in Pfaden, die explizit in
-   `backup.mirror_globs` stehen.
+1. **Snapshot** — freezes the visible media list (path, size, mtime,
+   online-only flag). Photos are never copied.
+2. **Scan** — reads date and GPS from EXIF (Pillow), macOS metadata, or
+   ExifTool. Photos without GPS are conservatively located using GPS-tagged
+   neighbours in the same folder and configured place aliases; results remain
+   marked as “approximate”.
+3. **Previews** — creates small JPEG previews. Originals are never modified.
+4. **Build** — builds standalone offline maps (Leaflet plus an embedded vector
+   basemap) for each year, plus a year overview.
+5. **Sync** — optional reconciliation with a backup target: dry-run plan first,
+   then apply. Additive by default; deletion happens only in paths explicitly
+   listed in `backup.mirror_globs`.
 
-## Konfiguration
+## Configuration
 
-`config.example.json` kopieren und anpassen:
+Copy `config.example.json` and adapt it:
 
 ```bash
 cp config.example.json config.json
 ```
 
-Wichtige Felder:
+Key fields:
 
-- `photos_root`: Wurzel der Fotosammlung.
-- `library_dir`: Ausgabeordner für `data/`, `previews/`, `site/` und HTML.
-  Darf außerhalb oder innerhalb von `photos_root` liegen; der Ordner wird
-  automatisch von Scan und Sync ausgeschlossen.
-- `filters.top_level_allow_globs`: welche obersten Ordner die Karte nutzt
-  (z. B. `["20??", "Trips"]`). Standard `["*"]`.
-- `filters.exclude_globs`: privacy-/projektbezogene Ausschlüsse als Globs,
-  z. B. `["**/Private/**", "**/Scans/**"]`. Leer lassen für keine.
-- `filters.exclude_dir_names`: zusätzliche Ordnernamen (exakt/Glob).
-- `filters.skip_screenshots`: Screenshots standardmäßig von der Karte
-  ausschließen.
-- `places.ignore_names`: Personennamen, die nie als Ortsname gelten.
-- `places.manual`: manuelle Orte inkl. Koordinaten und Aliasen.
-- `places.max_anchor_radius_km`: maximale Streuung, ab der ein GPS-Anker
-  verworfen wird.
-- `backup.target_root`: Zielplatte bzw. Zielordner.
-- `backup.mirror_globs`: **einzige** Bereiche, in denen das Ziel exakt
-  gespiegelt wird (Löschen von Ziel-Dateien/Ordnern, die an der Quelle fehlen).
-  Beispiele: `["2025/20250701-Norway/**"]` oder `["**/Trip-Iceland/**"]`.
-  Leer = nirgends löschen.
-- `backup.exclude_globs`: zusätzliche Sync-Ausschlüsse.
-- `previews.fallback_roots`, `video.fallback_roots`: alternative Quellen (z. B.
-  eine lokale Festplatte), wenn die Mac-Datei online-only/missing ist.
+- `photos_root`: root of the photo collection.
+- `library_dir`: output folder for `data/`, `previews/`, `site/`, and HTML.
+  It may be inside or outside `photos_root`; the folder is automatically
+  excluded from scanning and sync.
+- `filters.top_level_allow_globs`: which top-level folders feed the map
+  (for example `["20??", "Trips"]`). Default: `["*"]`.
+- `filters.exclude_globs`: privacy/project exclusions as globs, for example
+  `["**/Private/**", "**/Scans/**"]`. Leave empty for none.
+- `filters.exclude_dir_names`: additional directory names (exact match/glob).
+- `filters.skip_screenshots`: exclude screenshots from the map by default.
+- `places.ignore_names`: person names that must never be treated as places.
+- `places.manual`: manual places with coordinates and aliases.
+- `places.max_anchor_radius_km`: maximum spread allowed before a GPS anchor is
+  rejected.
+- `backup.target_root`: backup disk or folder.
+- `backup.mirror_globs`: the **only** regions where the target is mirrored
+  exactly (deleting target files/folders that are absent at the source).
+  Examples: `["2025/20250701-Norway/**"]` or `["**/Trip-Iceland/**"]`.
+  Empty means never delete.
+- `backup.exclude_globs`: additional sync exclusions.
+- `previews.fallback_roots`, `video.fallback_roots`: alternative sources (for
+  example a local hard disk) when the Mac file is online-only or missing.
 
-## Befehle
+## Commands
 
-Mit Python 3.9+ und Pillow (empfohlen; `pip install -r requirements.txt`):
+Use Python 3.9+ and Pillow (recommended; `pip install -r requirements.txt`):
 
 ```bash
-# Einzelschritte
+# Individual stages
 python -m fotoatlas -c config.json snapshot
 python -m fotoatlas -c config.json scan
 python -m fotoatlas -c config.json previews
 python -m fotoatlas -c config.json video-proxies
 python -m fotoatlas -c config.json build
 
-# Alles in einem
+# Everything in one run
 python -m fotoatlas -c config.json update --workers 2
 
-# Sichere Synchronisation: erst Plan, dann anwenden
+# Safe synchronization: plan first, then apply
 python -m fotoatlas -c config.json sync
 python -m fotoatlas -c config.json sync --apply /path/to/backup_plan_YYYYMMDD-HHMMSS.json
 ```
 
-`update` erzeugt `library_dir/index.html`, `all-years.html`, `site/index.html`
-und `by-year/<Jahr>.html`. Die Karten funktionieren per `file://` und offline.
+`update` generates `library_dir/index.html`, `all-years.html`,
+`site/index.html`, and `by-year/<year>.html`. The maps work through `file://`
+and offline.
 
-### Optional: ungefähre GPS-Daten in die Fotos schreiben
+### Optional: write approximate GPS data into photos
 
-Nur nach ausdrücklicher Prüfung des Plans:
+Only after reviewing the plan:
 
 ```bash
-python -m fotoatlas -c config.json write-approx-gps            # Dry-Run
-python -m fotoatlas -c config.json write-approx-gps --apply    # schreibt EXIF
+python -m fotoatlas -c config.json write-approx-gps            # dry run
+python -m fotoatlas -c config.json write-approx-gps --apply    # writes EXIF
 ```
 
-ExifTool überschreibt dabei nur Fotos ohne vorhandene GPS-Tags und markiert die
-Werte als „approximate“. Ohne `--apply` wird nichts geschrieben.
+ExifTool only updates photos without existing GPS tags and marks the values as
+“approximate”. Nothing is written without `--apply`.
 
-## Sync-Sicherheit
+## Sync safety
 
-- Die Quelle (Mac) wird nie verändert.
-- Standard: keine Löschungen, weil `mirror_globs` leer ist.
-- Dateien nur im Ziel, die an der Quelle fehlen, bleiben erhalten.
-- Innerhalb der Spiegel-Globs werden überschüssige Dateien/Ordner gelöscht.
-- Geänderte Dateien am selben Pfad werden vorher unter
-  `_smartsync_conflicts/<stamp>/` archiviert und dann von der Quelle ersetzt.
-- Umbenannte, inhaltsgleiche Dateien werden über Basename/Stem+Größe bzw.
-  Größe+mtime wiedererkannt und im Ziel umbenannt, statt doppelt zu kopieren.
-  Inhaltliche Prüfungen per Hash sind bewusst nicht Teil des schnellen MVP.
-- Vorschau-Plan liegt unter `library_dir/data/backup_plan_<stamp>.json`.
+- The source (Mac) is never modified.
+- By default nothing is deleted, because `mirror_globs` is empty.
+- Target-only files that are absent at the source are preserved.
+- Inside the mirror globs, extra target files and folders are deleted.
+- Changed files at the same path are first archived under
+  `_smartsync_conflicts/<stamp>/`, then replaced from the source.
+- Renamed files with identical content are recognized by basename/stem plus
+  size or size plus mtime and renamed in the target instead of being copied
+  twice. Content-hash verification is intentionally not part of this fast MVP.
+- The dry-run plan is written to `library_dir/data/backup_plan_<stamp>.json`.
 
-## Entfernte persönliche Regeln
+## Removed personal rules
 
-Der Klon enthält keine hardcodierten privaten Ordnernamen, keine Personennamen
-als Ausschlusslisten, keine festen Länder-/Orts-Listen und keine projektspezifischen
-Pfade. Stattdessen gibt es generische, konfigurierbare Filter und optionale
-manuelle Ortsregeln. Screenshot-Erkennung und die generischen
-Online-only-Schutzmechanismen sind erhalten.
+The clone contains no hard-coded private folder names, no personal-name
+exclusion lists, no fixed country/place lists, and no project-specific paths.
+Instead it provides generic, configurable filters and optional manual place
+rules. Screenshot detection and the generic online-only safety mechanisms are
+preserved.
 
-## Grenzen dieses MVP
+## Limitations of this MVP
 
-- Keine Netzwerk-Geocodierung; nur GPS, Ordner-Anker und `places.manual`.
-- Keine automatische GPX-/Timeline-Übernahme.
-- Video-Proxys nutzen macOS `avconvert`/VLC und laufen nur auf macOS.
-- Online-only-Dateien werden nicht heruntergeladen, sondern nur als
-  unverortete/ungeprüfte Datensätze geführt.
-- Kein fertiges signiertes App-Bundle, keine Lizenz-/Kaufabwicklung.
-- Die Karten-UI und die Offline-Basemap sind als generische Assets
-  übernommen; siehe `THIRD_PARTY_NOTICES.md`.
+- No network geocoding; only GPS, folder anchors, and `places.manual`.
+- No automatic GPX/Timeline import.
+- Video proxies use macOS `avconvert`/VLC and run only on macOS.
+- Online-only files are not downloaded; they remain unlocated or unverified
+  records.
+- No finished signed app bundle, licensing, or checkout flow.
+- The map UI and offline basemap are generic reused assets; see
+  `THIRD_PARTY_NOTICES.md`.
 
 ## Tests
 
@@ -129,6 +128,6 @@ Online-only-Schutzmechanismen sind erhalten.
 python tests/test_smoke.py
 ```
 
-Der Smoke-Test erzeugt synthetische Fotos mit EXIF-GPS, prüft
-Snapshot→Scan→Preview→Build und testet den Backup-Sync inklusive
-Spiegel-Löschung, Archivierung und „keine Löschung außerhalb der Spiegel-Globs“.
+The smoke test creates synthetic photos with EXIF GPS, exercises
+Snapshot → Scan → Preview → Build, and tests the backup sync including mirror
+deletion, conflict archiving, and “no deletion outside mirror globs”.
