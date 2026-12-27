@@ -90,7 +90,13 @@ def run_scan(cfg, snapshot=None):
             status["dataless"] += 1
             continue
         info = read_metadata(str(root / rel), ext, kind)
-        dt = info.get("dt") or fallback_media_date(rel)
+        dt = info.get("dt")
+        if dt is not None and dt.year == 1980:
+            dt = fallback_date_from_path(rel)
+            if dt is not None and dt.year == 1980:
+                dt = None
+        elif dt is None:
+            dt = fallback_media_date(rel)
         year = dt.year if dt else year_fallback
         if year is None:
             status["no_year_or_date"] += 1
