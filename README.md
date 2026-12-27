@@ -150,6 +150,10 @@ conflict archiving.
 
 Developed with assistance from DeepSeek.
 
+## License
+
+MIT License — see [LICENSE](LICENSE).
+
 ## Third-party notices
 
 See `THIRD_PARTY_NOTICES.md` for map asset and basemap attributions.
