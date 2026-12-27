@@ -130,6 +130,10 @@ the full workflow: snapshot, scan, preview, video proxy stage, map build, and
 backup sync. It checks mirror deletion, additive preservation, renaming, and
 conflict archiving.
 
+## Credits
+
+Developed with assistance from DeepSeek.
+
 ## Third-party notices
 
 See `THIRD_PARTY_NOTICES.md` for map asset and basemap attributions.
