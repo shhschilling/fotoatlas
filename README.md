@@ -2,6 +2,8 @@
 
 A local-first photo map and backup workflow for Windows, macOS, and Linux.
 
+> **Built with DeepSeek.**
+
 Photo Atlas turns an existing folder of photos into an interactive offline map
 and keeps a backup copy in sync with an external disk or another folder.
 Metadata, previews, and map pages stay on your computer.
