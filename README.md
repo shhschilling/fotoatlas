@@ -1,135 +1,123 @@
 # Photo Atlas
 
-A local-first photo map and safe backup workflow for Windows, macOS, and Linux.
+A local-first photo map and backup workflow for Windows, macOS, and Linux.
 
-Your photos stay on your Mac. Photo Atlas reads their metadata, builds a
-private offline map, and keeps an external-disk backup in sync without
-uploading anything to a cloud service.
+Photo Atlas turns an existing folder of photos into an interactive offline map
+and keeps a backup copy in sync with an external disk or another folder.
+Metadata, previews, and map pages stay on your computer.
 
-## Why Photo Atlas
+## Features
 
-- **Private by design** — photos and metadata never leave your machine.
-- **Works offline** — maps use an embedded vector basemap and run directly
-  from `file://`.
-- **Safe by default** — backup sync is additive unless you explicitly mark a
-  region as a mirror; changed files are archived before replacement.
-- **Understands imperfect metadata** — photos with GPS are shown as measured
-  locations, while photos without GPS can be located approximately from
-  nearby GPS-tagged photos or configured place rules.
-- **Configurable** — folders, exclusions, mirror regions, and place rules are
-  controlled from one JSON file.
-
-## Pipeline
-
-1. **Snapshot** — freezes the visible media list (path, size, mtime,
-   online-only flag). Photos are never copied.
-2. **Scan** — reads date and GPS from EXIF (Pillow) or ExifTool; on macOS,
-   Spotlight metadata is used as an optional fallback. Photos without GPS are
-   conservatively located using GPS-tagged
-   neighbours in the same folder and configured place aliases; results remain
-   marked as “approximate”.
-3. **Previews** — creates small JPEG previews. Originals are never modified.
-4. **Build** — builds standalone offline maps (Leaflet plus an embedded vector
-   basemap) for each year, plus a year overview.
-5. **Sync** — optional reconciliation with a backup target: dry-run plan first,
-   then apply. Additive by default; deletion happens only in paths explicitly
-   listed in `backup.mirror_globs`.
+- Reads capture dates and GPS coordinates from photo and video metadata.
+- Shows GPS-located media on an interactive map, grouped by year and album.
+- Builds an approximate location for photos without GPS when nearby
+  GPS-tagged photos or configured place rules provide a reliable anchor.
+- Generates browser-friendly JPEG previews and optional video proxies.
+- Creates standalone offline maps for each year and a combined all-years map.
+- Keeps a backup folder or disk in sync with a dry-run plan before changes.
+- Supports additive backups, configurable mirror regions, and conflict
+  archiving.
+- Uses one JSON configuration file for folders, filters, place rules, and
+  backup behavior.
 
 ## Requirements
 
-- Windows, macOS, or Linux with Python 3.9+
-- Pillow for image metadata and previews (`pip install -r requirements.txt`)
-- ExifTool optional, recommended for video metadata and approximate-GPS writes
-- ffmpeg optional for legacy video proxies on every platform; macOS can fall
-  back to `avconvert` or VLC
+- Python 3.9 or newer
+- Pillow (`pip install -r requirements.txt`)
+- ExifTool recommended for video metadata and approximate-GPS writes
+- ffmpeg recommended for legacy video proxies on any platform
+- On macOS, `avconvert`, VLC, `sips`, and `mdls` can be used as optional
+  platform fallbacks
+
+## Installation
+
+```bash
+git clone https://github.com/shhschilling/fotoatlas.git
+cd fotoatlas
+pip install -r requirements.txt
+```
 
 ## Quick start
 
 ```bash
 cp config.example.json config.json
-# edit photos_root, library_dir, backup.target_root, and your rules
+# Edit photos_root, library_dir, backup.target_root, and your rules.
 python -m fotoatlas -c config.json update --workers 2
 python -m fotoatlas -c config.json sync
 ```
 
-`update` generates `library_dir/index.html`, `all-years.html`,
-`site/index.html`, and `by-year/<year>.html`. The maps work through `file://`
-and offline.
+`update` generates:
 
-## Configuration
+- `library_dir/index.html`
+- `library_dir/all-years.html`
+- `library_dir/site/index.html`
+- `library_dir/by-year/<year>.html`
 
-Key fields in `config.json`:
-
-- `photos_root`: root of the photo collection.
-- `library_dir`: output folder for `data/`, `previews/`, `site/`, and HTML.
-  It may be inside or outside `photos_root`; the folder is automatically
-  excluded from scanning and sync.
-- `filters.top_level_allow_globs`: which top-level folders feed the map
-  (for example `["20??", "Trips"]`). Default: `["*"]`.
-- `filters.exclude_globs`: privacy/project exclusions as globs, for example
-  `["**/Private/**", "**/Scans/**"]`. Leave empty for none.
-- `filters.exclude_dir_names`: additional directory names (exact match/glob).
-- `filters.skip_screenshots`: exclude screenshots from the map by default.
-- `places.ignore_names`: person names that must never be treated as places.
-- `places.manual`: manual places with coordinates and aliases.
-- `places.max_anchor_radius_km`: maximum spread allowed before a GPS anchor is
-  rejected.
-- `backup.target_root`: backup disk or folder.
-- `backup.mirror_globs`: the **only** regions where the target is mirrored
-  exactly (deleting target files/folders that are absent at the source).
-  Examples: `["2025/20250701-Norway/**"]` or `["**/Trip-Iceland/**"]`.
-  Empty means never delete.
-- `backup.exclude_globs`: additional sync exclusions.
-- `previews.fallback_roots`, `video.fallback_roots`: alternative sources (for
-  example a local hard disk) when the Mac file is online-only or missing.
+The generated maps work offline and can be opened directly from disk.
 
 ## Commands
 
 ```bash
-# Individual stages
+# Run individual stages
 python -m fotoatlas -c config.json snapshot
 python -m fotoatlas -c config.json scan
 python -m fotoatlas -c config.json previews
 python -m fotoatlas -c config.json video-proxies
 python -m fotoatlas -c config.json build
 
-# Everything in one run
+# Run the whole map pipeline
 python -m fotoatlas -c config.json update --workers 2
 
-# Safe synchronization: plan first, then apply
+# Create a backup plan (dry run)
 python -m fotoatlas -c config.json sync
+
+# Apply a previously generated plan
 python -m fotoatlas -c config.json sync --apply /path/to/backup_plan_YYYYMMDD-HHMMSS.json
 
-# Optional: write approximate GPS into photos (review the plan first)
-python -m fotoatlas -c config.json write-approx-gps            # dry run
-python -m fotoatlas -c config.json write-approx-gps --apply    # writes EXIF
+# Optional: write marked approximate GPS coordinates into photo files
+python -m fotoatlas -c config.json write-approx-gps
+python -m fotoatlas -c config.json write-approx-gps --apply
 ```
 
-ExifTool only updates photos without existing GPS tags and marks the values as
-“approximate”. Nothing is written without `--apply`.
+`write-approx-gps` is a dry run unless `--apply` is passed. ExifTool only updates
+photos without existing GPS tags and marks the written values as approximate.
+
+## Configuration
+
+Copy `config.example.json` to `config.json`. Paths are resolved relative to the
+configuration file when they are not absolute.
+
+- `title`: name shown in generated pages.
+- `photos_root`: root folder of the photo collection.
+- `library_dir`: output folder for data, previews, and map pages.
+- `filters.top_level_allow_globs`: top-level folders included in the map.
+- `filters.exclude_globs`: path globs excluded from the map and backup.
+- `filters.exclude_dir_names`: additional excluded directory names.
+- `filters.include_extensions`: media extensions; empty uses the built-in list.
+- `filters.skip_screenshots`: skip screenshots when true.
+- `places.ignore_names`: names that must not be treated as places.
+- `places.manual`: places with aliases, coordinates, radius, and confidence.
+- `places.max_anchor_radius_km`: maximum GPS-anchor spread for approximate
+  placement.
+- `backup.target_root`: backup disk or folder.
+- `backup.mirror_globs`: paths mirrored exactly in the backup target.
+- `backup.exclude_globs`: additional backup exclusions.
+- `previews.fallback_roots`: alternate locations for preview sources.
+- `video.fallback_roots`: alternate locations for video proxy sources.
 
 ## Backup behavior
 
-- By default nothing is deleted, because `mirror_globs` is empty.
-- Target-only files that are absent at the source are preserved.
-- Inside the mirror globs, extra target files and folders are deleted.
-- Changed files at the same path are first archived under
-  `_smartsync_conflicts/<stamp>/`, then replaced from the source.
-- Renamed files with identical content are recognized by basename/stem plus
-  size or size plus mtime and renamed in the target instead of being copied
-  twice. Content-hash verification is intentionally not part of this fast
-  workflow.
-- The dry-run plan is written to `library_dir/data/backup_plan_<stamp>.json`.
+The backup command first writes a dry-run plan and then applies that plan when
+requested.
 
-## Current scope
-
-- Location sources are GPS, folder anchors, and `places.manual`; there is no
-  network geocoding.
-- No automatic GPX/Timeline import.
-- Video proxies need ffmpeg (or VLC/avconvert on macOS).
-- Online-only files are not downloaded; they remain unlocated or unverified
-  records.
-- A signed app bundle and licensing/checkout flow are not included yet.
+- Additive by default: files that exist only in the target are preserved.
+- Mirror rules: paths matching `backup.mirror_globs` are mirrored exactly, so
+  extra target files and folders in those regions are removed.
+- Changed files at an existing path are archived under
+  `_smartsync_conflicts/<stamp>/` before the replacement is copied.
+- Renamed files with matching content are recognized by name, size, and
+  modification time and moved into their new path instead of being duplicated.
+- Plans and results are stored under `library_dir/data/`.
 
 ## Tests
 
@@ -137,8 +125,11 @@ ExifTool only updates photos without existing GPS tags and marks the values as
 python tests/test_smoke.py
 ```
 
-The smoke test creates synthetic photos with EXIF GPS, exercises
-Snapshot → Scan → Preview → Build, and tests backup sync including mirror
-deletion, conflict archiving, and “no deletion outside mirror globs”.
+The smoke test creates synthetic photos with EXIF GPS metadata and exercises
+the full workflow: snapshot, scan, preview, video proxy stage, map build, and
+backup sync. It checks mirror deletion, additive preservation, renaming, and
+conflict archiving.
 
-See `THIRD_PARTY_NOTICES.md` for the map assets and data attributions.
+## Third-party notices
+
+See `THIRD_PARTY_NOTICES.md` for map asset and basemap attributions.
