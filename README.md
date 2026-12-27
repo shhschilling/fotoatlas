@@ -42,11 +42,10 @@ pip install -r requirements.txt
 ```bash
 cp config.example.json config.json
 # Edit photos_root, library_dir, backup.target_root, and your rules.
-python -m fotoatlas -c config.json update --workers 2
-python -m fotoatlas -c config.json sync
+./update.sh
 ```
 
-`update` generates:
+`update.sh` runs the full map update and generates:
 
 - `library_dir/index.html`
 - `library_dir/all-years.html`
@@ -55,9 +54,26 @@ python -m fotoatlas -c config.json sync
 
 The generated maps work offline and can be opened directly from disk.
 
+On Windows PowerShell:
+
+```powershell
+.\update.ps1
+```
+
+Useful script options:
+
+```bash
+./update.sh --backup          # also create a backup plan (dry run)
+./update.sh --help            # show all options
+```
+
 ## Commands
 
 ```bash
+# All map updates through one script
+./update.sh
+./update.sh --backup
+
 # Run individual stages
 python -m fotoatlas -c config.json snapshot
 python -m fotoatlas -c config.json scan
