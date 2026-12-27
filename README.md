@@ -152,7 +152,8 @@ Developed with assistance from DeepSeek.
 
 ## License
 
-MIT License — see [LICENSE](LICENSE).
+PolyForm Noncommercial License 1.0.0 — see [LICENSE](LICENSE).
+Commercial use is not permitted under this license.
 
 ## Third-party notices
 
