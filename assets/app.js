@@ -93,7 +93,7 @@
         id: ALL.albums.length, name: a.name, display: a.display, count: a.count,
         first: a.first, last: a.last, center: a.center, bounds: a.bounds,
         key: a.key, year: y, hue: a.hue, selection: a.selection,
-        routes: a.routes || null
+        routes: a.routes || null, photo_routes: a.photo_routes || null
       });
     });
     view.points.forEach(function (p) {
@@ -628,10 +628,10 @@
     return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
   }
 
-  function routeArrowIcon(bearing) {
+  function routeArrowIcon(bearing, derived) {
     return L.divIcon({
       className: 'route-arrow-wrap',
-      html: '<div class="route-arrow"><svg viewBox="0 0 24 24" width="14" height="14" style="transform:rotate(' + bearing.toFixed(1) + 'deg)" aria-hidden="true"><path d="M12 2 19 20 12 16 5 20z" fill="currentColor"/></svg></div>',
+      html: '<div class="route-arrow' + (derived ? ' is-derived' : '') + '"><svg viewBox="0 0 24 24" width="14" height="14" style="transform:rotate(' + bearing.toFixed(1) + 'deg)" aria-hidden="true"><path d="M12 2 19 20 12 16 5 20z" fill="currentColor"/></svg></div>',
       iconSize: [16, 16], iconAnchor: [8, 8]
     });
   }
@@ -639,15 +639,24 @@
   function renderRoutes(view) {
     routeLayer.clearLayers();
     var album = activeAlbum(view);
-    if (!album || !album.routes || !album.routes.length) return;
-    album.routes.forEach(function (route) {
+    if (!album) return;
+    var routes = album.routes && album.routes.length ? album.routes : null;
+    var derived = false;
+    if (!routes && album.photo_routes && album.photo_routes.length) {
+      routes = album.photo_routes;
+      derived = true;
+    }
+    if (!routes) return;
+    routes.forEach(function (route) {
       (route.segments || []).forEach(function (segment) {
         var pts = segment.points || [];
         if (pts.length < 2) return;
         var latlngs = pts.map(function (p) { return [p[0], p[1]]; });
         var line = L.polyline(latlngs, {
-          pane: 'routePane', color: '#ea580c', weight: 3,
-          opacity: 0.78, lineCap: 'round', lineJoin: 'round'
+          pane: 'routePane', color: derived ? '#7c3aed' : '#ea580c',
+          weight: derived ? 2.5 : 3, opacity: derived ? 0.55 : 0.78,
+          dashArray: derived ? '7 6' : null,
+          lineCap: 'round', lineJoin: 'round'
         });
         if (route.name) line.bindTooltip(route.name, { sticky: true });
         routeLayer.addLayer(line);
@@ -655,7 +664,7 @@
         for (var i = step; i < pts.length; i += step) {
           routeLayer.addLayer(L.marker([pts[i][0], pts[i][1]], {
             pane: 'routeArrowPane',
-            icon: routeArrowIcon(routeBearing(pts[i - 1], pts[i])),
+            icon: routeArrowIcon(routeBearing(pts[i - 1], pts[i]), derived),
             interactive: false, keyboard: false
           }));
         }
@@ -1157,6 +1166,12 @@
         routeChip.textContent = 'GPX';
         routeChip.title = 'This trip has a GPX route';
         b.appendChild(routeChip);
+      } else if (a.photo_routes && a.photo_routes.length) {
+        var gpsChip = document.createElement('span');
+        gpsChip.className = 'album-route-chip is-derived';
+        gpsChip.textContent = 'GPS';
+        gpsChip.title = 'Photo positions ordered by capture time';
+        b.appendChild(gpsChip);
       }
       if (state.year === 'all') {
         var chip = document.createElement('span');

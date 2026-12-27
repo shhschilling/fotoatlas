@@ -124,6 +124,48 @@ def parse_gpx(path, max_gap_hours=6.0):
     return routes
 
 
+def derive_photo_routes(timed_points, max_gap_hours=6.0):
+    """Build dashed fallback routes from dated, measured-GPS photo points.
+
+    ``timed_points`` contains (ISO date/time, lat, lon) tuples. Points are
+    ordered chronologically and split by calendar day and a maximum time gap.
+    """
+    rows = []
+    for date_text, lat, lon in timed_points or []:
+        if not date_text:
+            continue
+        parsed = _parse_time(str(date_text))
+        if parsed is None:
+            continue
+        try:
+            rows.append((parsed, str(date_text), float(lat), float(lon)))
+        except (TypeError, ValueError):
+            continue
+    rows.sort(key=lambda r: (r[0], r[2], r[3]))
+    segments = []
+    current = []
+    last_time = None
+    for parsed, date_text, lat, lon in rows:
+        if last_time is not None:
+            gap = (parsed - last_time).total_seconds()
+            if gap > max_gap_hours * 3600.0 or parsed.date() != last_time.date():
+                if len(current) >= 2:
+                    segments.append(current)
+                current = []
+        current.append([round(lat, 6), round(lon, 6), date_text])
+        last_time = parsed
+    if len(current) >= 2:
+        segments.append(current)
+    if not segments:
+        return None
+    return [{
+        "name": "GPS photo sequence",
+        "source": "photo-gps",
+        "derived": True,
+        "segments": [{"points": segment} for segment in segments],
+    }]
+
+
 def _normalize(value):
     return compact(fold(value))
 
@@ -248,6 +290,7 @@ def attach_gpx_routes(cfg, years):
                     album["lat"] = album["center"][0]
                     album["lon"] = album["center"][1]
             if existing:
+                album.pop("photo_routes", None)
                 attached_albums.add((year, album.get("name")))
     return {
         "files": len(seen),

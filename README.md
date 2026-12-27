@@ -18,6 +18,8 @@ Metadata, previews, and map pages stay on your computer.
 - Creates standalone offline maps for each year and a combined all-years map.
 - Displays GPX trip routes, but only for albums that actually have a matching
   GPX file.
+- Falls back to a dashed GPS photo sequence for albums without GPX when at
+  least two measured-GPS photos can be ordered by capture time.
 - Keeps a backup folder or disk in sync with a dry-run plan before changes.
 - Supports additive backups, configurable mirror regions, and conflict
   archiving.
@@ -144,6 +146,13 @@ Albums without GPX stay unchanged. Tracks are split by track segment, calendar
 day, and `gpx.max_gap_hours`; arrows show the travel direction. Route lines
 appear only when the corresponding trip is active, so the normal year view
 stays uncluttered.
+
+If an album has no GPX file, Photo Atlas can derive a **GPS photo sequence**
+from measured-GPS photos in that album. Photos are ordered by capture time and
+split by calendar day and `gpx.max_gap_hours`. These fallback routes are drawn
+as dashed purple lines and only appear when the album is selected. GPX routes
+take precedence, and approximate (non-measured) locations are not connected.
+Albums with a GPX or GPS sequence show a small `GPX` or `GPS` badge.
 
 ## Backup behavior
 

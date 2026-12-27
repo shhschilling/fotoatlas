@@ -83,14 +83,21 @@ def main():
         trip = photos / "2025" / "20250701-Norway"
         make_image(trip / "a.jpg", (30, 80, 160))
         make_image(trip / "b.jpg", (80, 120, 180))
+        make_image(trip / "a2.jpg", (40, 100, 150))
         make_image(photos / "2025" / "20250702-Other" / "c.jpg", (60, 140, 90))
         make_image(photos / "2025" / "20250703-Rename" / "source_name.jpg", (140, 80, 60))
         make_image(photos / "2025" / "20250704-Unknown" / "d.jpg", (100, 100, 100))
+        gps_trip = photos / "2025" / "20250705-GpsTrip"
+        make_image(gps_trip / "e1.jpg", (50, 90, 140))
+        make_image(gps_trip / "e2.jpg", (70, 110, 160))
         set_meta(trip / "a.jpg", "2025:07:01 12:00:00", 60.0, 10.0)
+        set_meta(trip / "a2.jpg", "2025:07:01 12:02:00", 60.005, 10.005)
         set_meta(trip / "b.jpg", "2025:07:01 12:05:00")
         set_meta(photos / "2025" / "20250702-Other" / "c.jpg", "2025:07:02 09:00:00")
         set_meta(photos / "2025" / "20250703-Rename" / "source_name.jpg", "2025:07:03 10:00:00", 47.0, 8.0)
         set_meta(photos / "2025" / "20250704-Unknown" / "d.jpg", "2025:07:04 11:00:00")
+        set_meta(gps_trip / "e1.jpg", "2025:07:05 09:00:00", 61.0, 11.0)
+        set_meta(gps_trip / "e2.jpg", "2025:07:05 09:30:00", 61.01, 11.01)
         (photos / "2025" / "changed.txt").write_text("old", encoding="utf-8")
         (trip / "track.gpx").write_text(
             """<?xml version="1.0" encoding="UTF-8"?>
@@ -182,7 +189,7 @@ def main():
         # Pipeline
         run([sys.executable, "-m", "fotoatlas", "-c", str(cfg_path), "update", "--workers", "2"])
         points = json.loads((lib / "data" / "photo_points.json").read_text(encoding="utf-8"))
-        assert len(points["points"]) == 2, points["status"]
+        assert len(points["points"]) == 5, points["status"]
         assert len(points["approx_points"]) == 2, [p["path"] for p in points["approx_points"]]
         methods = sorted(p.get("method") for p in points["approx_points"])
         assert methods == ["manual-place", "same-date"], methods
@@ -194,7 +201,7 @@ def main():
         assert (lib / "offline_basemap.js").is_file()
         assert not list((lib / "previews").rglob("*.jpg")) == []
         travel = json.loads((lib / "data" / "travel_data.json").read_text(encoding="utf-8"))
-        assert travel["years"]["2025"]["count"] == 4, travel["summary"]
+        assert travel["years"]["2025"]["count"] == 7, travel["summary"]
         albums = travel["years"]["2025"]["albums"]
         routed = [a for a in albums if a.get("routes")]
         assert len(routed) == 2, [(a["name"], a.get("routes")) for a in albums]
@@ -205,6 +212,12 @@ def main():
         assert all(len(s["points"]) == 2 for s in segments)
         assert len(rename["routes"]) == 1
         assert len(rename["routes"][0]["segments"]) == 1
+        assert not norway.get("photo_routes"), norway.get("photo_routes")
+        gps_album = [a for a in albums if a["name"] == "20250705-GpsTrip"][0]
+        assert not gps_album.get("routes"), gps_album.get("routes")
+        assert gps_album.get("photo_routes"), gps_album
+        assert len(gps_album["photo_routes"][0]["segments"]) == 1
+        assert len(gps_album["photo_routes"][0]["segments"][0]["points"]) == 2
         other = [a for a in albums if a["name"] == "20250702-Other"][0]
         assert not other.get("routes"), other.get("routes")
         html_text = (lib / "site" / "index.html").read_text(encoding="utf-8")
