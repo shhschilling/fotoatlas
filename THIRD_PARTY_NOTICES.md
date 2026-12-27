@@ -1,7 +1,6 @@
 # Third-party notices
 
-The map UI assets in `assets/` are reused from the local photo-map project this
-workflow is derived from, plus these open components:
+The map UI assets in `assets/` include these open components:
 
 - **Leaflet** — BSD-2-Clause
 - **Leaflet.markercluster** — MIT
@@ -11,5 +10,4 @@ workflow is derived from, plus these open components:
 
 `assets/offline_basemap.js` embeds the Natural Earth/GeoNames basemap data and
 keeps its attribution in the map footer. Review the upstream license files
-before commercial distribution. No personal photo data, names, or rules from
-the source workflow are included in this project.
+before commercial distribution.

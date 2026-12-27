@@ -1,10 +1,23 @@
-# Photo Atlas (generic workflow clone)
+# Photo Atlas
 
-A local photo travel map with safe external-disk backup. This project is a
-generic adaptation of the existing photo-map workflow: the same pipeline and
-map UI, but with **no personal paths, names, or special-case rules**. All
-exclusions, naming conventions, and mirror regions come from a configuration
-file.
+A local-first photo map and safe backup workflow for macOS.
+
+Your photos stay on your Mac. Photo Atlas reads their metadata, builds a
+private offline map, and keeps an external-disk backup in sync without
+uploading anything to a cloud service.
+
+## Why Photo Atlas
+
+- **Private by design** — photos and metadata never leave your machine.
+- **Works offline** — maps use an embedded vector basemap and run directly
+  from `file://`.
+- **Safe by default** — backup sync is additive unless you explicitly mark a
+  region as a mirror; changed files are archived before replacement.
+- **Understands imperfect metadata** — photos with GPS are shown as measured
+  locations, while photos without GPS can be located approximately from
+  nearby GPS-tagged photos or configured place rules.
+- **Configurable** — folders, exclusions, mirror regions, and place rules are
+  controlled from one JSON file.
 
 ## Pipeline
 
@@ -21,15 +34,29 @@ file.
    then apply. Additive by default; deletion happens only in paths explicitly
    listed in `backup.mirror_globs`.
 
-## Configuration
+## Requirements
 
-Copy `config.example.json` and adapt it:
+- macOS or another environment with Python 3.9+
+- Pillow for image metadata and previews (`pip install -r requirements.txt`)
+- ExifTool optional, recommended for video metadata and approximate-GPS writes
+- Video proxy conversion uses macOS `avconvert` or VLC
+
+## Quick start
 
 ```bash
 cp config.example.json config.json
+# edit photos_root, library_dir, backup.target_root, and your rules
+python -m fotoatlas -c config.json update --workers 2
+python -m fotoatlas -c config.json sync
 ```
 
-Key fields:
+`update` generates `library_dir/index.html`, `all-years.html`,
+`site/index.html`, and `by-year/<year>.html`. The maps work through `file://`
+and offline.
+
+## Configuration
+
+Key fields in `config.json`:
 
 - `photos_root`: root of the photo collection.
 - `library_dir`: output folder for `data/`, `previews/`, `site/`, and HTML.
@@ -56,8 +83,6 @@ Key fields:
 
 ## Commands
 
-Use Python 3.9+ and Pillow (recommended; `pip install -r requirements.txt`):
-
 ```bash
 # Individual stages
 python -m fotoatlas -c config.json snapshot
@@ -72,17 +97,8 @@ python -m fotoatlas -c config.json update --workers 2
 # Safe synchronization: plan first, then apply
 python -m fotoatlas -c config.json sync
 python -m fotoatlas -c config.json sync --apply /path/to/backup_plan_YYYYMMDD-HHMMSS.json
-```
 
-`update` generates `library_dir/index.html`, `all-years.html`,
-`site/index.html`, and `by-year/<year>.html`. The maps work through `file://`
-and offline.
-
-### Optional: write approximate GPS data into photos
-
-Only after reviewing the plan:
-
-```bash
+# Optional: write approximate GPS into photos (review the plan first)
 python -m fotoatlas -c config.json write-approx-gps            # dry run
 python -m fotoatlas -c config.json write-approx-gps --apply    # writes EXIF
 ```
@@ -92,7 +108,7 @@ ExifTool only updates photos without existing GPS tags and marks the values as
 
 ## Sync safety
 
-- The source (Mac) is never modified.
+- The source folder is never modified.
 - By default nothing is deleted, because `mirror_globs` is empty.
 - Target-only files that are absent at the source are preserved.
 - Inside the mirror globs, extra target files and folders are deleted.
@@ -100,27 +116,19 @@ ExifTool only updates photos without existing GPS tags and marks the values as
   `_smartsync_conflicts/<stamp>/`, then replaced from the source.
 - Renamed files with identical content are recognized by basename/stem plus
   size or size plus mtime and renamed in the target instead of being copied
-  twice. Content-hash verification is intentionally not part of this fast MVP.
+  twice. Content-hash verification is intentionally not part of this fast
+  workflow.
 - The dry-run plan is written to `library_dir/data/backup_plan_<stamp>.json`.
 
-## Removed personal rules
+## Current scope
 
-The clone contains no hard-coded private folder names, no personal-name
-exclusion lists, no fixed country/place lists, and no project-specific paths.
-Instead it provides generic, configurable filters and optional manual place
-rules. Screenshot detection and the generic online-only safety mechanisms are
-preserved.
-
-## Limitations of this MVP
-
-- No network geocoding; only GPS, folder anchors, and `places.manual`.
+- Location sources are GPS, folder anchors, and `places.manual`; there is no
+  network geocoding.
 - No automatic GPX/Timeline import.
-- Video proxies use macOS `avconvert`/VLC and run only on macOS.
+- Video proxies are macOS-only.
 - Online-only files are not downloaded; they remain unlocated or unverified
   records.
-- No finished signed app bundle, licensing, or checkout flow.
-- The map UI and offline basemap are generic reused assets; see
-  `THIRD_PARTY_NOTICES.md`.
+- A signed app bundle and licensing/checkout flow are not included yet.
 
 ## Tests
 
@@ -129,5 +137,7 @@ python tests/test_smoke.py
 ```
 
 The smoke test creates synthetic photos with EXIF GPS, exercises
-Snapshot → Scan → Preview → Build, and tests the backup sync including mirror
+Snapshot → Scan → Preview → Build, and tests backup sync including mirror
 deletion, conflict archiving, and “no deletion outside mirror globs”.
+
+See `THIRD_PARTY_NOTICES.md` for the map assets and data attributions.
