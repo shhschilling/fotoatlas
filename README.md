@@ -108,9 +108,8 @@ python -m fotoatlas -c config.json write-approx-gps --apply    # writes EXIF
 ExifTool only updates photos without existing GPS tags and marks the values as
 “approximate”. Nothing is written without `--apply`.
 
-## Sync safety
+## Backup behavior
 
-- The source folder is never modified.
 - By default nothing is deleted, because `mirror_globs` is empty.
 - Target-only files that are absent at the source are preserved.
 - Inside the mirror globs, extra target files and folders are deleted.
