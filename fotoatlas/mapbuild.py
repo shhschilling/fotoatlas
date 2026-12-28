@@ -111,7 +111,16 @@ def _compact_for_years(points, cfg, lib):
             photo_routes = derive_photo_routes(a.get("timed_points", []))
             if photo_routes:
                 albums[-1]["photo_routes"] = photo_routes
-            if not photo_routes and a["gps_count"] == 0:
+            all_timed = a.get("all_timed_points", [])
+            all_days = {str(p[0])[:10] for p in all_timed if p and p[0]}
+            photo_days = {
+                str(point[2])[:10]
+                for route in (photo_routes or [])
+                for segment in route.get("segments", [])
+                for point in segment.get("points", [])
+                if len(point) > 2 and point[2]
+            }
+            if all_days - photo_days:
                 daily_routes = derive_daily_routes(a.get("all_timed_points", []))
                 if daily_routes:
                     albums[-1]["daily_routes"] = daily_routes

@@ -157,11 +157,13 @@ as dashed purple lines and only appear when the album is selected. GPX routes
 take precedence, and approximate (non-measured) locations are not connected.
 Albums with a GPX or GPS sequence show a small `GPX` or `GPS` badge.
 
-If an album has neither GPX nor a measured-GPS sequence, Photo Atlas connects
-the median approximate location of each day as a dotted teal **approximate
-daily sequence**. This is only a chronological itinerary of the known places,
-not a measured route. Albums without enough dated locations stay without a
-line. These albums show a small `≈` badge.
+When an album has dated located points on days not covered by its measured-GPS
+sequence, Photo Atlas adds a dotted teal **approximate daily sequence** using
+the median location of each day. This can supplement sparse GPS as well as
+albums without GPS entirely. It is only a chronological itinerary of the
+known places, not a measured route. Pure GPS albums whose sequence already
+covers every located day get no extra daily line. Albums with a daily line
+show a small `≈` badge; GPX routes still take precedence.
 
 ## Backup behavior
 
