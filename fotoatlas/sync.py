@@ -264,7 +264,11 @@ def _copy_one(source_root, target_root, rel, archive_conflicts=True):
         tmp = dst.with_name(f".{dst.name}.atlas-tmp-{os.getpid()}-{attempt}")
         try:
             dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(str(src), str(tmp))
+            shutil.copyfile(str(src), str(tmp))
+            try:
+                shutil.copystat(str(src), str(tmp))
+            except OSError:
+                pass
             if tmp.stat().st_size != src.stat().st_size:
                 raise OSError("copy size mismatch")
             os.replace(str(tmp), str(dst))

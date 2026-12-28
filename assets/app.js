@@ -637,22 +637,7 @@
     });
   }
 
-  function renderRoutes(view) {
-    routeLayer.clearLayers();
-    var album = activeAlbum(view);
-    if (!album) return;
-    var routes = album.routes && album.routes.length ? album.routes : null;
-    var derived = false;
-    var daily = false;
-    if (!routes && album.photo_routes && album.photo_routes.length) {
-      routes = album.photo_routes;
-      derived = true;
-    } else if (!routes && album.daily_routes && album.daily_routes.length) {
-      routes = album.daily_routes;
-      derived = true;
-      daily = true;
-    }
-    if (!routes) return;
+  function drawRouteSet(routes, derived, daily) {
     routes.forEach(function (route) {
       (route.segments || []).forEach(function (segment) {
         var pts = segment.points || [];
@@ -678,6 +663,22 @@
         }
       });
     });
+  }
+
+  function renderRoutes(view) {
+    routeLayer.clearLayers();
+    var album = activeAlbum(view);
+    if (!album) return;
+    if (album.routes && album.routes.length) {
+      drawRouteSet(album.routes, false, false);
+      return;
+    }
+    if (album.photo_routes && album.photo_routes.length) {
+      drawRouteSet(album.photo_routes, true, false);
+    }
+    if (album.daily_routes && album.daily_routes.length) {
+      drawRouteSet(album.daily_routes, true, true);
+    }
   }
 
   function renderMapContent(view, rebuildMarkers) {
@@ -1180,7 +1181,8 @@
         gpsChip.textContent = 'GPS';
         gpsChip.title = 'Photo positions ordered by capture time';
         b.appendChild(gpsChip);
-      } else if (a.daily_routes && a.daily_routes.length) {
+      }
+      if (!a.routes && a.daily_routes && a.daily_routes.length) {
         var dailyChip = document.createElement('span');
         dailyChip.className = 'album-route-chip is-daily';
         dailyChip.textContent = '≈';
