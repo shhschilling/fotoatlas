@@ -7,6 +7,7 @@ route-free.
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
+import statistics
 from datetime import datetime
 from pathlib import Path
 
@@ -166,6 +167,49 @@ def derive_photo_routes(timed_points, max_gap_hours=6.0):
     }]
 
 
+def derive_daily_routes(timed_points, max_day_gap=3):
+    """Connect one median approximate location per day across a trip album."""
+    by_day = {}
+    for date_text, lat, lon in timed_points or []:
+        if not date_text:
+            continue
+        parsed = _parse_time(str(date_text))
+        if parsed is None:
+            continue
+        try:
+            by_day.setdefault(parsed.date().isoformat(), []).append((float(lat), float(lon)))
+        except (TypeError, ValueError):
+            continue
+    days = sorted(by_day)
+    if len(days) < 2:
+        return None
+    segments = []
+    current = []
+    previous_day = None
+    for day in days:
+        parsed_day = datetime.strptime(day, "%Y-%m-%d").date()
+        if previous_day is not None and (parsed_day - previous_day).days > max_day_gap:
+            if len(current) >= 2:
+                segments.append(current)
+            current = []
+        coords = by_day[day]
+        lat = statistics.median(p[0] for p in coords)
+        lon = statistics.median(p[1] for p in coords)
+        current.append([round(lat, 6), round(lon, 6), day + "T00:00:00"])
+        previous_day = parsed_day
+    if len(current) >= 2:
+        segments.append(current)
+    if not segments:
+        return None
+    return [{
+        "name": "Approximate daily sequence",
+        "source": "approx-days",
+        "derived": True,
+        "approximate": True,
+        "segments": [{"points": segment} for segment in segments],
+    }]
+
+
 def _normalize(value):
     return compact(fold(value))
 
@@ -291,6 +335,7 @@ def attach_gpx_routes(cfg, years):
                     album["lon"] = album["center"][1]
             if existing:
                 album.pop("photo_routes", None)
+                album.pop("daily_routes", None)
                 attached_albums.add((year, album.get("name")))
     return {
         "files": len(seen),

@@ -21,6 +21,8 @@ Metadata, previews, and map pages stay on your computer.
   GPX file.
 - Falls back to a dashed GPS photo sequence for albums without GPX when at
   least two measured-GPS photos can be ordered by capture time.
+- Falls back to a dotted approximate daily sequence when an album has dated
+  approximate locations but no measured GPS.
 - Keeps a backup folder or disk in sync with a dry-run plan before changes.
 - Supports additive backups, configurable mirror regions, and conflict
   archiving.
@@ -154,6 +156,12 @@ split by calendar day and `gpx.max_gap_hours`. These fallback routes are drawn
 as dashed purple lines and only appear when the album is selected. GPX routes
 take precedence, and approximate (non-measured) locations are not connected.
 Albums with a GPX or GPS sequence show a small `GPX` or `GPS` badge.
+
+If an album has neither GPX nor a measured-GPS sequence, Photo Atlas connects
+the median approximate location of each day as a dotted teal **approximate
+daily sequence**. This is only a chronological itinerary of the known places,
+not a measured route. Albums without enough dated locations stay without a
+line. These albums show a small `≈` badge.
 
 ## Backup behavior
 

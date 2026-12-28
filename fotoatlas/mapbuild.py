@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
-from .gpx import attach_gpx_routes, derive_photo_routes
+from .gpx import attach_gpx_routes, derive_photo_routes, derive_daily_routes
 
 ASSET_DIR = Path(__file__).resolve().parent.parent / "assets"
 
@@ -66,6 +66,7 @@ def _compact_for_years(points, cfg, lib):
                 "raw": raw, "display": pretty_album(raw), "count": 0,
                 "gps_count": 0, "approx_count": 0, "first": None,
                 "last": None, "points": [], "timed_points": [],
+                "all_timed_points": [],
             })
             entry["count"] += 1
             if p.get("approx"):
@@ -81,6 +82,8 @@ def _compact_for_years(points, cfg, lib):
             entry["points"].append((float(p["lat"]), float(p["lon"])))
             if not p.get("approx") and d:
                 entry["timed_points"].append((d, p["lat"], p["lon"]))
+            if d:
+                entry["all_timed_points"].append((d, p["lat"], p["lon"]))
         ordered = sorted(album_meta.values(), key=lambda a: (-a["count"], a["display"].lower()))
         albums = []
         album_index = {}
@@ -108,6 +111,10 @@ def _compact_for_years(points, cfg, lib):
             photo_routes = derive_photo_routes(a.get("timed_points", []))
             if photo_routes:
                 albums[-1]["photo_routes"] = photo_routes
+            else:
+                daily_routes = derive_daily_routes(a.get("all_timed_points", []))
+                if daily_routes:
+                    albums[-1]["daily_routes"] = daily_routes
         pts_sorted = sorted(pts, key=lambda p: (p.get("date") or "9999", p["path"]))
         compact = []
         for p in pts_sorted:
