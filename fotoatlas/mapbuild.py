@@ -151,6 +151,10 @@ def _compact_for_years(points, cfg, lib):
                 digest = hashlib.sha1(p["path"].encode("utf-8")).hexdigest()[:16]
                 rel = f"previews/{p['year']}/{digest}.jpg"
                 entry[6] = rel if (lib / rel).is_file() else ""
+            elif p.get("kind") == "video":
+                digest = hashlib.sha1(p["path"].encode("utf-8")).hexdigest()[:16]
+                rel = f"video_previews/{p['year']}/{digest}.mp4"
+                entry[6] = rel if (lib / rel).is_file() else ""
             compact.append(entry)
         dates = [p.get("date") for p in pts_sorted if p.get("date")]
         days = len({d[:10] for d in dates})

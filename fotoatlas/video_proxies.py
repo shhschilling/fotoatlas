@@ -1,7 +1,9 @@
-"""Create browser-playable MP4 proxies for legacy video formats.
+"""Create compact browser-playable H.264/AAC MP4 previews for videos.
 
 Uses ffmpeg when available (Windows, macOS, Linux). On macOS it can fall back
 to avconvert and VLC; VLC is also supported on Windows when installed.
+Proxies are deliberately small (low resolution / low bitrate) so they play in
+every browser and can be kept local; online-only source files are never opened.
 """
 from __future__ import annotations
 
@@ -15,7 +17,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 SF_DATALESS = 0x40000000
-DIRECT_BROWSER_EXTS = {".mp4", ".m4v", ".mov", ".webm"}
 
 
 def proxy_rel(year, rel_path):
@@ -37,11 +38,16 @@ def find_readable_source(root, rel, fallback_roots):
 
 
 def convert(task):
-    rel, year, outroot, source = task
+    rel, year, outroot, source, force = task
     out = Path(outroot) / proxy_rel(year, rel)
     out.parent.mkdir(parents=True, exist_ok=True)
-    if out.exists() and out.stat().st_size > 1000:
-        return "skipped", rel, 0, None
+    if out.exists() and not force:
+        try:
+            ost = out.stat()
+            if ost.st_size > 1000 and not (getattr(ost, "st_flags", 0) & SF_DATALESS):
+                return "skipped", rel, 0, None
+        except OSError:
+            pass
     tmp = out.with_name(f"{out.stem}.{os.getpid()}.tmp.mp4")
     try:
         messages = []
@@ -51,9 +57,11 @@ def convert(task):
                 proc = subprocess.run(
                     [
                         ffmpeg, "-y", "-loglevel", "error", "-i", str(source),
-                        "-vf", "scale=960:540:force_original_aspect_ratio=decrease:force_divisible_by=2",
-                        "-c:v", "libx264", "-preset", "medium", "-crf", "23",
-                        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+                        "-vf", "scale=640:360:force_original_aspect_ratio=decrease:force_divisible_by=2",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "30",
+                        "-maxrate", "350k", "-bufsize", "700k",
+                        "-c:a", "aac", "-b:a", "48k", "-ac", "1",
+                        "-movflags", "+faststart",
                         str(tmp),
                     ],
                     capture_output=True, text=True, timeout=1800,
@@ -75,7 +83,7 @@ def convert(task):
             proc = subprocess.run(
                 [
                     "/usr/bin/avconvert", "--source", str(source),
-                    "--preset", "Preset960x540", "--output", str(tmp), "--replace",
+                    "--preset", "PresetLowQuality", "--output", str(tmp), "--replace",
                 ],
                 capture_output=True, text=True, timeout=1800,
             )
@@ -95,8 +103,8 @@ def convert(task):
             if tmp.exists():
                 tmp.unlink()
             route = (
-                "#transcode{vcodec=h264,vb=1200,acodec=mp4a,ab=128,"
-                "channels=2,samplerate=44100}:std{access=file,mux=mp4,dst="
+                "#transcode{vcodec=h264,vb=250,scale=0.5,acodec=mp4a,ab=48,"
+                "channels=1,samplerate=44100}:std{access=file,mux=mp4,dst="
                 + str(tmp) + "}"
             )
             try:

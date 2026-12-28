@@ -691,3 +691,34 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+@media (max-height: 1000px) and (min-width: 901px) {
+  /* responsive-sidebar-compact */
+  .sidebar { padding: 16px 18px 10px; overflow-y: auto; overflow-x: hidden; }
+  .brand-mark svg { width: 38px; height: 38px; }
+  h1 { font-size: 26px; }
+  .tagline { margin-top: 4px; font-size: 11.5px; }
+  .year-section { margin-top: 10px; }
+  .year-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .year-pill { padding: 4px 2px; border-radius: 8px; }
+  .year-pill span { font-size: 11.5px; }
+  .year-pill small { font-size: 8px; }
+  .stats { margin-top: 10px; gap: 6px; }
+  .stat-card { padding: 6px 4px; border-radius: 10px; }
+  .stat-icon { width: 22px; height: 22px; margin-bottom: 2px; }
+  .stat-icon svg { width: 15px; height: 15px; }
+  .stat-card strong { font-size: 18px; }
+  .stat-label { font-size: 9px; line-height: 1.2; min-height: 0; }
+  .layers { margin-top: 10px; gap: 4px; }
+  .layer-pill { padding: 5px 8px; gap: 8px; border-radius: 10px; }
+  .layer-icon, .heat-dots, .pin-glyph, .label-glyph { width: 24px; height: 24px; }
+  .layer-text strong { font-size: 11.5px; }
+  .layer-text small { display: none; }
+  .switch { width: 28px; height: 16px; }
+  .switch::after { top: 2px; left: 2px; width: 12px; height: 12px; }
+  .layer-pill.is-on .switch::after { transform: translateX(12px); }
+  .albums-section { margin-top: 12px; min-height: 150px; }
+  .albums-hint { margin-bottom: 4px; }
+  .album-list { min-height: 90px; }
+  .sidebar-foot { margin-top: 6px; padding-top: 6px; font-size: 9px; }
+}

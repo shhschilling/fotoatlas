@@ -15,7 +15,8 @@ Metadata, previews, and map pages stay on your computer.
 - Builds an approximate location for media without GPS when nearby
   GPS-tagged photos, the same trip day in another subfolder, or configured
   place rules provide a reliable anchor.
-- Generates browser-friendly JPEG previews and optional video proxies.
+- Generates browser-friendly JPEG previews and compact local H.264/AAC video
+  previews (small enough for every browser and safe to keep offline).
 - Creates standalone offline maps for each year and a combined all-years map.
 - Displays GPX trip routes, but only for albums that actually have a matching
   GPX file.
@@ -34,7 +35,7 @@ Metadata, previews, and map pages stay on your computer.
 - Python 3.9 or newer
 - Pillow (`pip install -r requirements.txt`)
 - ExifTool recommended for video metadata and approximate-GPS writes
-- ffmpeg recommended for legacy video proxies on any platform
+- ffmpeg recommended for compact video previews on any platform
 - On macOS, `avconvert`, VLC, `sips`, and `mdls` can be used as optional
   platform fallbacks
 
@@ -88,6 +89,7 @@ python -m fotoatlas -c config.json snapshot
 python -m fotoatlas -c config.json scan
 python -m fotoatlas -c config.json previews
 python -m fotoatlas -c config.json video-proxies
+python -m fotoatlas -c config.json video-proxies --force   # rebuild existing proxies with the compact profile
 python -m fotoatlas -c config.json build
 
 # Run the whole map pipeline
@@ -170,13 +172,21 @@ show a small `≈` badge; GPX routes still take precedence.
 The backup command first writes a dry-run plan and then applies that plan when
 requested.
 
-- Additive by default: files that exist only in the target are preserved.
+- Rename-aware and duplicate-free: old renamed folders and duplicate target
+  copies are removed once the newer source-named target exists; files are moved
+  to their new names instead of being copied again. A renamed folder with
+  slightly more location info in its name is therefore renamed on the target,
+  not duplicated. Pure target-only files outside mirror rules are preserved.
+- Online-only source files (e.g. OneDrive placeholders) are never opened,
+  hashed, or copied; copy/update entries for them are skipped until they are
+  local, and plans refuse to run against a missing or empty target.
 - Mirror rules: paths matching `backup.mirror_globs` are mirrored exactly, so
   extra target files and folders in those regions are removed.
 - Changed files at an existing path are archived under
   `_smartsync_conflicts/<stamp>/` before the replacement is copied.
-- Renamed files with matching content are recognized by name, size, and
-  modification time and moved into their new path instead of being duplicated.
+- Renamed files with matching content are recognized by name/stem, size,
+  modification time, or a small metadata-size difference in the same year and
+  moved into their new path instead of being duplicated.
 - Plans and results are stored under `library_dir/data/`.
 
 ## Tests
@@ -187,8 +197,8 @@ python tests/test_smoke.py
 
 The smoke test creates synthetic photos with EXIF GPS metadata and exercises
 the full workflow: snapshot, scan, preview, video proxy stage, map build, and
-backup sync. It checks mirror deletion, additive preservation, renaming, and
-conflict archiving.
+backup sync. It checks mirror deletion, additive preservation, renaming,
+obsolete-folder cleanup, and conflict archiving.
 
 ## Credits
 

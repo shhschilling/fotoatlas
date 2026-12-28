@@ -41,9 +41,10 @@ def main(argv=None):
     p_prev.add_argument("--workers", type=int, default=2)
     p_prev.add_argument("--limit", type=int, default=0)
 
-    p_vid = sub.add_parser("video-proxies", help="create MP4 proxies for legacy videos")
+    p_vid = sub.add_parser("video-proxies", help="create compact browser MP4 previews for videos")
     p_vid.add_argument("--workers", type=int, default=2)
     p_vid.add_argument("--limit", type=int, default=0)
+    p_vid.add_argument("--force", action="store_true", help="regenerate existing proxies (e.g. after switching to compact profile)")
 
     sub.add_parser("build", help="build local map pages")
 
@@ -69,7 +70,7 @@ def main(argv=None):
     elif args.command == "previews":
         run_previews(cfg, workers=args.workers, limit=args.limit)
     elif args.command == "video-proxies":
-        run_video_proxies(cfg, workers=args.workers, limit=args.limit)
+        run_video_proxies(cfg, workers=args.workers, limit=args.limit, force=args.force)
     elif args.command == "build":
         run_build(cfg)
     elif args.command == "update":

@@ -6,9 +6,11 @@ configured ``backup.mirror_globs``. The source tree is never modified.
 from __future__ import annotations
 
 import collections
+import difflib
 import fnmatch
 import json
 import os
+import re
 import shutil
 import time
 import unicodedata
@@ -18,6 +20,14 @@ from .config import load_config
 
 ARCHIVE_DIR = "_smartsync_conflicts"
 DATALESS_FLAG = 0x40000000
+NEAR_ABS = 20000
+NEAR_REL = 0.02
+MEDIA_EXT = {
+    ".jpg", ".jpeg", ".png", ".gif", ".tif", ".tiff", ".bmp", ".webp",
+    ".heic", ".heif", ".dng", ".nef", ".cr2", ".cr3", ".arw", ".raf",
+    ".rw2", ".orf", ".pef", ".srw", ".mp4", ".mov", ".avi", ".mts",
+    ".m2ts", ".3gp", ".m4v", ".mpg", ".mpeg", ".wmv", ".mkv",
+}
 
 
 def log(*args):
@@ -36,6 +46,97 @@ def stem_norm(path):
     name = unicodedata.normalize("NFC", os.path.basename(path))
     name = name.split(" - ")[0]
     return norm_rel(os.path.splitext(name)[0])
+
+
+def near_size(a, b):
+    diff = abs(a - b)
+    return diff == 0 or diff <= NEAR_ABS or diff / max(a, b, 1) <= NEAR_REL
+
+
+def folder_key(name):
+    n = unicodedata.normalize("NFD", name)
+    n = "".join(c for c in n if unicodedata.category(c) != "Mn").casefold()
+    n = re.sub(r"^[0-9_]+", "", n)
+    return re.sub(r"[^a-z0-9]+", "", n)
+
+
+def folder_tokens(name):
+    n = unicodedata.normalize("NFD", name)
+    n = "".join(c for c in n if unicodedata.category(c) != "Mn").casefold()
+    n = re.sub(r"^[0-9_]+", "", n)
+    return [t for t in re.split(r"[^a-z0-9]+", n) if t]
+
+
+def date_prefix(name):
+    m = re.match(r"(\d{8})", name)
+    return m.group(1) if m else None
+
+
+def _dir_tokens(path):
+    d = unicodedata.normalize("NFD", os.path.dirname(path))
+    d = "".join(c for c in d if unicodedata.category(c) != "Mn").casefold()
+    return {t for t in re.split(r"[^a-z0-9]+", d) if len(t) > 1 and not t.isdigit()}
+
+
+def path_sim(a, b):
+    da = norm_rel(os.path.dirname(a))
+    db = norm_rel(os.path.dirname(b))
+    ratio = difflib.SequenceMatcher(None, da, db).ratio()
+    return (1 if da == db else 0, len(_dir_tokens(a) & _dir_tokens(b)), ratio)
+
+
+def find_obsolete_dirs(D, DD, MD, DDn):
+    """Old target folder names whose newer source-named sibling is on target."""
+    MDn = {norm_rel(d) for d in MD}
+    mac_by_parent = collections.defaultdict(list)
+    for md in MD:
+        mac_by_parent[norm_rel(os.path.dirname(md))].append(md)
+    obsolete = sorted(
+        d for d in DD
+        if d and norm_rel(d) not in MDn
+    )
+    top = [
+        d for d in obsolete
+        if not any(d != a and norm_rel(d).startswith(norm_rel(a) + "/") for a in obsolete)
+    ]
+    out = []
+    for d in top:
+        parent = os.path.dirname(d)
+        basen = os.path.basename(d)
+        dt = folder_tokens(basen)
+        dp = date_prefix(basen)
+        key = folder_key(basen)
+        nested_year = bool(re.fullmatch(r"\d{4}", basen)) and os.path.basename(parent) == basen
+        matches = []
+        for md in mac_by_parent.get(norm_rel(parent), []):
+            if norm_rel(md) not in DDn:
+                continue
+            mn = os.path.basename(md)
+            mt = folder_tokens(mn)
+            if not mt:
+                continue
+            mkey = folder_key(mn)
+            more_info = len(mt) > len(dt) or (len(mt) == len(dt) and len(mkey) > len(key))
+            subset = bool(set(dt)) and set(dt) <= set(mt) and len(set(mt)) > len(set(dt))
+            same_date = bool(dp and date_prefix(mn) == dp)
+            date_only = not dt and same_date
+            same_name = same_date and key == mkey
+            prefix = same_date and len(key) > 2 and mkey.startswith(key)
+            fuzzy = same_date and len(key) > 2 and difflib.SequenceMatcher(None, key, mkey).ratio() >= 0.6
+            if (subset and more_info) or date_only or same_name or prefix or fuzzy:
+                matches.append(md)
+        if not matches and not nested_year:
+            continue
+        prefix_norm = norm_rel(d) + "/"
+        files = [q for q in D if norm_rel(q).startswith(prefix_norm)]
+        out.append({
+            "dir": d,
+            "files": len(files),
+            "bytes": sum(D[q]["size"] for q in files),
+            "matches": matches,
+            "nested_year": nested_year,
+        })
+    return out
 
 
 def _inside(child, parent):
@@ -93,7 +194,11 @@ def scan_tree(root, cfg, library_rel="", archive_rel=""):
                 st = os.lstat(os.path.join(dp, name))
             except OSError:
                 continue
-            files[rel] = {"size": st.st_size, "mtime": int(st.st_mtime)}
+            files[rel] = {
+                "size": st.st_size,
+                "mtime": int(st.st_mtime),
+                "dataless": bool(getattr(st, "st_flags", 0) & DATALESS_FLAG),
+            }
     return files, dirs
 
 
@@ -135,8 +240,18 @@ def build_backup_plan(cfg, stamp=None):
     Dn = {norm_rel(p): p for p in D}
     MDn = {norm_rel(p): p for p in MD}
     DDn = {norm_rel(p): p for p in DD}
+    target_files_total = len(D)
+    obsolete_dirs = find_obsolete_dirs(D, DD, MD, DDn)
+    obsolete_prefixes = tuple(norm_rel(o["dir"]) + "/" for o in obsolete_dirs)
+    obsolete_files = sum(o["files"] for o in obsolete_dirs)
+    obsolete_bytes = sum(o["bytes"] for o in obsolete_dirs)
+    if obsolete_prefixes:
+        D = {q: v for q, v in D.items() if not norm_rel(q).startswith(obsolete_prefixes)}
+        Dn = {norm_rel(q): q for q in D}
+    log(f"obsolete folders to delete: {len(obsolete_dirs)} ({obsolete_files} files, {obsolete_bytes / 1e9:.2f} GB)")
     mirror_patterns = cfg["backup"].get("mirror_globs") or []
     updates = []
+    download_skipped_updates = []
     unchanged = 0
     mirror_missing = []
     source_only = []
@@ -146,11 +261,16 @@ def build_backup_plan(cfg, stamp=None):
             (mirror_missing if is_mirror(p, mirror_patterns) else source_only).append(p)
             continue
         if M[p]["size"] != D[q]["size"]:
-            updates.append({
-                "path": p, "target_path": q, "reason": "size",
-                "source_size": M[p]["size"], "target_size": D[q]["size"],
-                "archive": f"{ARCHIVE_DIR}/{stamp}/{q}",
-            })
+            if M[p].get("dataless"):
+                download_skipped_updates.append({
+                    "path": p, "size": M[p]["size"], "reason": "online-only source",
+                })
+            else:
+                updates.append({
+                    "path": p, "target_path": q, "reason": "size",
+                    "source_size": M[p]["size"], "target_size": D[q]["size"],
+                    "archive": f"{ARCHIVE_DIR}/{stamp}/{q}",
+                })
         else:
             unchanged += 1
     target_only = sorted(q for q in D if norm_rel(q) not in Mn)
@@ -158,11 +278,27 @@ def build_backup_plan(cfg, stamp=None):
     by_name_size = collections.defaultdict(list)
     by_stem_size = collections.defaultdict(list)
     by_size_mtime = collections.defaultdict(list)
+    by_stem_all = collections.defaultdict(list)
+    by_name_all = collections.defaultdict(list)
     for q in target_only:
         sz = D[q]["size"]
         by_name_size[(basename_norm(q), sz)].append(q)
         by_stem_size[(stem_norm(q), sz)].append(q)
         by_size_mtime[(sz, D[q]["mtime"])].append(q)
+        by_stem_all[stem_norm(q)].append(q)
+        by_name_all[basename_norm(q)].append(q)
+    M_by_name_size = collections.defaultdict(list)
+    M_by_stem_size = collections.defaultdict(list)
+    M_by_size_mtime = collections.defaultdict(list)
+    M_by_stem = collections.defaultdict(list)
+    M_by_name = collections.defaultdict(list)
+    for p in M:
+        sz = M[p]["size"]
+        M_by_name_size[(basename_norm(p), sz)].append(p)
+        M_by_stem_size[(stem_norm(p), sz)].append(p)
+        M_by_size_mtime[(sz, M[p]["mtime"])].append(p)
+        M_by_stem[stem_norm(p)].append(p)
+        M_by_name[basename_norm(p)].append(p)
     used = set()
     renames = []
     unresolved = []
@@ -183,6 +319,15 @@ def build_backup_plan(cfg, stamp=None):
                 same_top = [q for q in same_mtime if q.startswith(top + "/")]
                 return sorted(same_top or same_mtime, key=lambda x: (len(x), x))[0]
         return None
+
+    def pick_near(p, candidates):
+        candidates = [q for q in candidates if q not in used]
+        if not candidates:
+            return None
+        if len(candidates) == 1:
+            return candidates[0]
+        return max(candidates, key=lambda q: (
+            path_sim(q, p), -abs(D[q]["size"] - M[p]["size"]), -len(q), q))
 
     for p in source_only:
         q = pick(p, by_name_size.get((basename_norm(p), M[p]["size"]), []))
@@ -209,6 +354,80 @@ def build_backup_plan(cfg, stamp=None):
         else:
             remaining.append(p)
     unresolved = remaining
+    # Same stem/basename with a small metadata-only size change in the same
+    # year (renamed folder with more location info in its name).
+    remaining = []
+    for p in unresolved:
+        if os.path.splitext(p)[1].lower() not in MEDIA_EXT:
+            remaining.append(p)
+            continue
+        cands = set(by_stem_all.get(stem_norm(p), []))
+        cands.update(by_name_all.get(basename_norm(p), []))
+        year = p.split("/", 1)[0]
+        cands = [
+            q for q in cands
+            if q not in used
+            and q.split("/", 1)[0] == year
+            and os.path.splitext(q)[1].lower() in MEDIA_EXT
+            and near_size(D[q]["size"], M[p]["size"])
+        ]
+        q = pick_near(p, cands)
+        if q is not None:
+            used.add(q)
+            renames.append({
+                "old": q, "new": p, "size": M[p]["size"],
+                "match": "near-stem" + ("+near-size" if D[q]["size"] != M[p]["size"] else ""),
+                "near_size": D[q]["size"] != M[p]["size"],
+            })
+        else:
+            remaining.append(p)
+    unresolved = remaining
+
+    def choose_source_target(q, candidates):
+        if not candidates:
+            return None
+        if len(candidates) == 1:
+            return candidates[0]
+        hyear = q.split("/", 1)[0]
+        return max(candidates, key=lambda p: (
+            1 if p.split("/", 1)[0] == hyear else 0,
+            path_sim(q, p),
+            -abs(M[p]["size"] - D[q]["size"]),
+            -len(p), p,
+        ))
+
+    def find_duplicate_target(q):
+        cands = M_by_name_size.get((basename_norm(q), D[q]["size"]), [])
+        if cands:
+            return choose_source_target(q, cands), "basename+size"
+        cands = M_by_stem_size.get((stem_norm(q), D[q]["size"]), [])
+        if cands:
+            return choose_source_target(q, cands), "stem+size"
+        if os.path.splitext(q)[1].lower() in MEDIA_EXT:
+            cands = M_by_size_mtime.get((D[q]["size"], D[q]["mtime"]), [])
+            if cands:
+                return choose_source_target(q, cands), "size+mtime"
+            cands = set(M_by_stem.get(stem_norm(q), []))
+            cands.update(M_by_name.get(basename_norm(q), []))
+            year = q.split("/", 1)[0]
+            cands = [
+                p for p in cands
+                if os.path.splitext(p)[1].lower() in MEDIA_EXT
+                and p.split("/", 1)[0] == year
+                and near_size(D[q]["size"], M[p]["size"])
+            ]
+            if cands:
+                return choose_source_target(q, sorted(cands)), "near-stem"
+        return None, None
+
+    duplicate_deletions = []
+    for q in target_only:
+        if q in used or is_mirror(q, mirror_patterns):
+            continue
+        p, method = find_duplicate_target(q)
+        if p is not None:
+            duplicate_deletions.append({"path": q, "target": p, "reason": method})
+
     deleted_files = sorted(
         q for q in target_only if is_mirror(q, mirror_patterns) and q not in used
     )
@@ -221,13 +440,24 @@ def build_backup_plan(cfg, stamp=None):
         key=lambda x: (x.count("/"), x),
     )
     copies = []
+    download_skipped = list(download_skipped_updates)
     for p in sorted(mirror_missing):
-        copies.append({"path": p, "size": M[p]["size"], "reason": "mirror-missing"})
+        if M[p].get("dataless"):
+            download_skipped.append({"path": p, "size": M[p]["size"], "reason": "online-only source"})
+        else:
+            copies.append({"path": p, "size": M[p]["size"], "reason": "mirror-missing"})
     for p in sorted(unresolved):
-        copies.append({"path": p, "size": M[p]["size"], "reason": "content-missing"})
+        if M[p].get("dataless"):
+            download_skipped.append({"path": p, "size": M[p]["size"], "reason": "online-only source"})
+        else:
+            copies.append({"path": p, "size": M[p]["size"], "reason": "content-missing"})
+    deletions = list(deleted_files) + duplicate_deletions
     summary = {
         "source_files": len(M),
-        "target_files": len(D),
+        "target_files": target_files_total,
+        "obsolete_dirs": len(obsolete_dirs),
+        "obsolete_dir_files": obsolete_files,
+        "obsolete_dir_bytes": obsolete_bytes,
         "unchanged_same_path": unchanged,
         "updates": len(updates),
         "update_bytes": sum(u["source_size"] for u in updates),
@@ -237,8 +467,9 @@ def build_backup_plan(cfg, stamp=None):
         "copies": len(copies),
         "copy_bytes": sum(c["size"] for c in copies),
         "copy_mirror": sum(1 for c in copies if c["reason"] == "mirror-missing"),
-        "deleted_files": len(deleted_files),
+        "deleted_files": len(deletions),
         "delete_dirs": len(delete_dirs),
+        "download_skipped": len(download_skipped),
         "mkdirs": len(mkdirs),
     }
     return {
@@ -251,8 +482,10 @@ def build_backup_plan(cfg, stamp=None):
         "updates": updates,
         "renames": renames,
         "copies": copies,
-        "deletions": deleted_files,
+        "deletions": deletions,
         "delete_dirs": delete_dirs,
+        "obsolete_dirs": obsolete_dirs,
+        "download_skipped": download_skipped,
         "mkdirs": mkdirs,
     }
 
@@ -260,6 +493,12 @@ def build_backup_plan(cfg, stamp=None):
 def _copy_one(source_root, target_root, rel, archive_conflicts=True):
     src = Path(source_root) / rel
     dst = Path(target_root) / rel
+    try:
+        st = src.stat()
+    except OSError as exc:
+        return exc
+    if getattr(st, "st_flags", 0) & DATALESS_FLAG:
+        return OSError("online-only source file; refusing to download")
     for attempt in range(3):
         tmp = dst.with_name(f".{dst.name}.atlas-tmp-{os.getpid()}-{attempt}")
         try:
@@ -295,6 +534,17 @@ def apply_backup_plan(plan):
             counts["mkdirs"] += 1
         except OSError as exc:
             errors.append({"step": "mkdir", "path": rel, "error": str(exc)})
+    for item in plan.get("obsolete_dirs", []):
+        rel = item.get("dir") if isinstance(item, dict) else item
+        if not rel:
+            continue
+        folder = target / rel
+        try:
+            if folder.is_dir():
+                shutil.rmtree(str(folder))
+                counts["obsolete_dirs_deleted"] += 1
+        except OSError as exc:
+            errors.append({"step": "obsolete-rmtree", "path": rel, "error": str(exc)})
     for item in plan.get("updates", []):
         src = target / item["target_path"]
         dst = target / item["archive"]
@@ -321,18 +571,6 @@ def apply_backup_plan(plan):
             counts["renamed"] += 1
         except OSError as exc:
             errors.append({"step": "rename", "path": item["old"], "error": str(exc)})
-    for rel in plan.get("deletions", []):
-        try:
-            (target / rel).unlink()
-            counts["deleted"] += 1
-        except OSError as exc:
-            errors.append({"step": "delete", "path": rel, "error": str(exc)})
-    for rel in plan.get("delete_dirs", []):
-        try:
-            (target / rel).rmdir()
-            counts["deleted_dirs"] += 1
-        except OSError as exc:
-            errors.append({"step": "rmdir", "path": rel, "error": str(exc)})
     for item in plan.get("copies", []):
         err = _copy_one(source, target, item["path"])
         if err is None:
@@ -350,6 +588,26 @@ def apply_backup_plan(plan):
             counts["updated"] += 1
         else:
             errors.append({"step": "update", "path": item["path"], "error": str(err)})
+    for item in plan.get("deletions", []):
+        if isinstance(item, dict):
+            rel = item.get("path")
+            target_rel = item.get("target")
+            if target_rel and not (target / target_rel).exists():
+                counts["delete_skipped_target_missing"] += 1
+                continue
+        else:
+            rel = item
+        try:
+            (target / rel).unlink()
+            counts["deleted"] += 1
+        except OSError as exc:
+            errors.append({"step": "delete", "path": rel, "error": str(exc)})
+    for rel in plan.get("delete_dirs", []):
+        try:
+            (target / rel).rmdir()
+            counts["deleted_dirs"] += 1
+        except OSError as exc:
+            errors.append({"step": "rmdir", "path": rel, "error": str(exc)})
     return {"counts": dict(counts), "errors": errors}
 
 
