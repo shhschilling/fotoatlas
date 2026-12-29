@@ -39,36 +39,85 @@ Metadata, previews, and map pages stay on your computer.
 - On macOS, `avconvert`, VLC, `sips`, and `mdls` can be used as optional
   platform fallbacks
 
-## Installation
+## Installation and quick start
+
+### 1. Open the project folder
+
+Open Terminal (macOS or Linux) or PowerShell (Windows). Choose a folder where
+you want to keep the program, for example your Documents folder. Run these
+commands there to download Photo Atlas and enter the new `fotoatlas` folder.
 
 ```bash
 git clone https://github.com/shhschilling/fotoatlas.git
 cd fotoatlas
-pip install -r requirements.txt
 ```
 
-## Quick start
+**Already downloaded the ZIP?** Extract it and open a terminal in the extracted
+folder instead. For example, if you extracted it in Downloads, run
+`cd ~/Downloads/fotoatlas-main` on macOS or Linux, or
+`cd "$HOME\Downloads\fotoatlas-main"` in PowerShell.
+
+Run `ls` to check your location. You should see [config.example.json](config.example.json),
+`requirements.txt`, `update.sh` and `update.ps1` together. Stay in this folder
+for the remaining steps. Your photos can stay wherever they are.
+
+### 2. Install the dependencies and create your settings file
+
+The first command installs the required Python packages. The second copies
+the supplied template `config.example.json` to a new file named `config.json`
+**in the same folder**. If you already have `config.json`, it is left untouched.
+
+**macOS or Linux**
 
 ```bash
-cp config.example.json config.json
-# Edit photos_root, library_dir, backup.target_root, and your rules.
+python3 -m pip install -r requirements.txt
+cp -n config.example.json config.json
+```
+
+**Windows PowerShell**
+
+```powershell
+python -m pip install -r requirements.txt
+if (!(Test-Path .\config.json)) { Copy-Item .\config.example.json .\config.json }
+```
+
+### 3. Tell Photo Atlas where your photos are
+
+Open `config.json` in a plain-text editor and replace the example paths.
+On a Mac, you can run `open -e config.json`. On Windows, run `notepad config.json`.
+
+| Setting | What to enter | Example on macOS |
+| --- | --- | --- |
+| `photos_root` | Folder containing your existing photos | `/Users/alex/Pictures/Photos` |
+| `library_dir` | Folder where Photo Atlas will create the map and previews | `/Users/alex/Documents/PhotoAtlas` |
+| `target_root` inside `backup` | Backup destination, only needed for backup commands | `/Volumes/Backup/Photos` |
+
+On Windows, forward slashes work in JSON paths, for example
+`C:/Users/Alex/Pictures/Photos`. Review the sample filters and manual place
+rules, including the Kyoto example, then save `config.json`.
+
+### 4. Build and open the map
+
+In the same terminal, run the script from the project folder.
+
+**macOS or Linux**
+
+```bash
 ./update.sh
 ```
 
-`update.sh` runs the full map update and generates:
-
-- `library_dir/index.html`
-- `library_dir/all-years.html`
-- `library_dir/site/index.html`
-- `library_dir/by-year/<year>.html`
-
-The generated maps work offline and can be opened directly from disk.
-
-On Windows PowerShell:
+**Windows PowerShell**
 
 ```powershell
 .\update.ps1
 ```
+
+Open `index.html` in your chosen `library_dir` to browse the map offline.
+For the example above, open `/Users/alex/Documents/PhotoAtlas/index.html`.
+The combined map is in `all-years.html` and individual years are in `by-year/`.
+
+To refresh the map later, return to the project folder and repeat step 4.
+The default update leaves your backup alone.
 
 Useful script options:
 
