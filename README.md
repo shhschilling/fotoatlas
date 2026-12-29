@@ -1,26 +1,11 @@
 # Photo Atlas
 
-## Double-click `index.html` to open your photo atlas
-
-1. Open the atlas folder in Finder or File Explorer. If you received a ZIP file,
-   extract the entire folder first.
-2. **Double-click `index.html`** next to `all-years.html` and the `by-year` folder.
-   Your browser opens the start page.
-3. Click **All years together** to see your photos on one world map, or click
-   a **year** to explore that year's trips. Click a pin to see the photos.
-
-The atlas works offline. Keep the whole folder together so the maps and previews
-load. Anyone with a complete atlas can view it without installing Python.
-
-**Building your own atlas?** Follow [Installation and quick start](#installation-and-quick-start).
-The first build creates `index.html` in the output folder you choose (`library_dir`).
+Photo Atlas turns your existing photo folders into an interactive offline map
+on Windows, macOS and Linux. It can also keep a backup in sync on another disk.
 
 > **Built with DeepSeek.**
 
 ## Features
-
-Photo Atlas turns your existing photo folders into an interactive offline map
-on Windows, macOS and Linux. It can also keep a backup in sync on another disk.
 
 - Reads capture dates and GPS coordinates from photo and video metadata.
 - Shows GPS-located media on an interactive map, grouped by year and album.
@@ -53,6 +38,11 @@ on Windows, macOS and Linux. It can also keep a backup in sync on another disk.
 
 ## Installation and quick start
 
+> [!IMPORTANT]
+> **The main output is `index.html`, the start page for your photo atlas.**
+> Photo Atlas creates it from your photos when you run the build in step 4.
+> You choose the output folder (`library_dir`) in step 3.
+
 ### 1. Open the project folder
 
 Open Terminal (macOS or Linux) or PowerShell (Windows). Choose a folder where
@@ -64,7 +54,7 @@ git clone https://github.com/shhschilling/fotoatlas.git
 cd fotoatlas
 ```
 
-**Already downloaded the ZIP?** Extract it and open a terminal in the extracted
+**Using the GitHub source ZIP?** Extract it and open a terminal in the extracted
 folder instead. For example, if you extracted it in Downloads, run
 `cd ~/Downloads/fotoatlas-main` on macOS or Linux, or
 `cd "$HOME\Downloads\fotoatlas-main"` in PowerShell.
@@ -108,7 +98,7 @@ On Windows, forward slashes work in JSON paths, for example
 `C:/Users/Alex/Pictures/Photos`. Review the sample filters and manual place
 rules, including the Kyoto example, then save `config.json`.
 
-### 4. Build and open the map
+### 4. Build your photo atlas
 
 In the same terminal, run the script from the project folder.
 
@@ -124,10 +114,17 @@ In the same terminal, run the script from the project folder.
 .\update.ps1
 ```
 
-When the script finishes, open your `library_dir` folder and **double-click
-`index.html`**. In the example above, that file is
-`/Users/alex/Documents/PhotoAtlas/index.html`. Click **All years together**
-or choose a year on the start page.
+### 5. Double-click `index.html` to open your atlas
+
+Once the build finishes, open the folder you set as `library_dir` in Finder
+or File Explorer. **Double-click `index.html`** at the top level of that folder.
+With the example settings above, the file is
+`/Users/alex/Documents/PhotoAtlas/index.html`.
+
+Your browser opens the start page. Click **All years together** to see your
+photos on one world map, or select a year to explore its trips. Click a pin
+to see the photos. Keep the generated files and folders together so the maps
+and previews work offline.
 
 To refresh the map later, return to the project folder and repeat step 4.
 The default update leaves your backup alone.
