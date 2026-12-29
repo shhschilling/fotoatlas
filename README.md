@@ -124,6 +124,8 @@ configuration file when they are not absolute.
 - `filters.skip_screenshots`: skip screenshots when true.
 - `places.ignore_names`: names that must not be treated as places.
 - `places.manual`: places with aliases, coordinates, radius, and confidence.
+- `places.geocode.enabled`: look up folder names offline when other methods
+  leave a photo unlocated. Defaults to `false`.
 - `places.max_anchor_radius_km`: maximum GPS-anchor spread for approximate
   placement.
 - `backup.target_root`: backup disk or folder.
@@ -137,6 +139,43 @@ configuration file when they are not absolute.
 - `gpx.mappings`: explicit GPX files for albums, e.g.
   `{"file": "/path/track.gpx", "year": "2025", "album": "20250701-Norway"}`.
 - `gpx.max_gap_hours`: split a GPX segment when the time gap is larger.
+
+## Find places from folder names (optional)
+
+To locate older photos without GPS, set `places.geocode.enabled` to `true` in
+`config.json` and run `./update.sh` (Windows: `.\update.ps1`). Keep your other
+place settings. The relevant part of the configuration looks like this:
+
+```json
+{
+  "places": {
+    "geocode": { "enabled": true }
+  }
+}
+```
+
+Use a town, region and country when you know them. **The order is up to you.**
+Even a town on its own can work. Dates, punctuation, repeated spaces, accents
+and German umlaut spellings are handled automatically.
+
+| Folder name | Approximate location |
+| --- | --- |
+| `Zurich`, `Zürich`, `Zurich-Schweiz`, `Schweiz-Zuerich` | Zürich |
+| `20250710_CH_Aargau_Baden`, `Baden-Schweiz` | Baden in Switzerland |
+| `Österreich, Baden` | Baden in Austria |
+| `Baden` | Unresolved because several places match |
+
+Photo Atlas checks folders from the innermost outwards, after the existing
+manual and GPS-based rules. It matches whole place names in the bundled GeoNames
+data and uses recognized countries to narrow the results with Natural Earth
+boundaries. Keep words within a name together, as in `New York City`. Region
+labels may be useful to readers but the offline data has no regional boundaries.
+If several towns match, put their photos in separate folders or use
+`places.manual`. Use `places.ignore_names` to exclude misleading names.
+
+The lookup runs locally and sends no folder names or photos to a server.
+Results are marked approximate (`folder-geocode`) and use the town's coordinates.
+A scan leaves original files untouched.
 
 ## GPX routes
 

@@ -12,6 +12,8 @@ import statistics
 import unicodedata
 from datetime import datetime
 
+from .geocode import Geocoder
+
 GENERIC_COMPONENTS = {
     "fotos", "foto", "photos", "photo", "bilder", "bild", "pictures",
     "picture", "pics", "pic", "camera roll", "cameraroll", "kamera",
@@ -128,6 +130,7 @@ def infer_approximate(gps_points, unlocated, cfg):
     max_radius = float(places.get("max_anchor_radius_km", 100))
     allow_name_anchors = bool(places.get("allow_folder_name_anchors", True))
 
+    geocoder = Geocoder(places, GENERIC_COMPONENTS)
     dir_anchors = {}
     date_dir_anchors = {}
     date_album_anchors = {}
@@ -263,6 +266,16 @@ def infer_approximate(gps_points, unlocated, cfg):
                         "confidence": "low",
                     }
                 break
+        if found is None and geocoder.enabled:
+            for component in reversed(dirs):
+                point = geocoder.lookup(component)
+                if point:
+                    found = {
+                        "lat": point["lat"], "lon": point["lon"], "radius": 15,
+                        "anchors": [], "method": "folder-geocode",
+                        "label": point["name"], "confidence": "low",
+                    }
+                    break
         if found is None:
             if manual_label:
                 item = dict(item)

@@ -13,6 +13,7 @@
   },
   "places": {
     "ignore_names": ["Unknown Person", "Some Organization"],
+    "geocode": {"enabled": false},
     "manual": {
       "Kyoto": {
         "aliases": ["Kyoto", "Kyoto Trip"],

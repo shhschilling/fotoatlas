@@ -33,6 +33,7 @@ DEFAULTS = {
     "places": {
         "ignore_names": [],
         "manual": {},
+        "geocode": {"enabled": False},
         "max_anchor_radius_km": 100,
         "allow_folder_name_anchors": True,
     },
