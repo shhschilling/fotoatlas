@@ -34,7 +34,9 @@ def main():
         write(target, "2025/20250701-Trip/old.jpg", b"B" * 500)
 
         # Renamed file in a common folder: metadata-only size change (900 vs
-        # 1000 bytes) must move the target file, not copy the source file.
+        # 1000 bytes) must move the target file, not copy the source file; the
+        # moved file is then refreshed from the source (move + refresh), so
+        # the backup ends up with the current content and no duplicate.
         write(source, "2025/Album/pic - Ort.jpg", b"C" * 1000)
         write(target, "2025/Album/pic.jpg", b"C" * 900)
 
@@ -50,8 +52,10 @@ def main():
         assert plan["obsolete_dirs"][0]["dir"] == "2025/20250701-Trip"
         result = apply_backup_plan(plan)
         assert not result["errors"], result
+        assert result["counts"].get("refreshed_after_rename") == 1, result["counts"]
         assert not (target / "2025/20250701-Trip").exists()
         assert (target / "2025/Album/pic - Ort.jpg").exists()
+        assert (target / "2025/Album/pic - Ort.jpg").read_bytes() == b"C" * 1000
         assert not (target / "2025/Album/pic.jpg").exists()
         print("SYNC RENAME TEST OK")
 

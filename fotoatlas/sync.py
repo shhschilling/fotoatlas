@@ -571,6 +571,30 @@ def apply_backup_plan(plan):
             counts["renamed"] += 1
         except OSError as exc:
             errors.append({"step": "rename", "path": item["old"], "error": str(exc)})
+            continue
+        # Move + refresh: the renamed file may also have changed content or
+        # metadata, e.g. approximate GPS EXIF written after the rename. The
+        # old target name is only a rename anchor; once the file is moved to
+        # its new source path, copy the current source over it when the size
+        # differs. This keeps the target current without creating a duplicate.
+        try:
+            source_file = source / item["new"]
+            if source_file.exists() and source_file.stat().st_size != dst.stat().st_size:
+                err = _copy_one(source, target, item["new"])
+                if err is None:
+                    counts["refreshed_after_rename"] += 1
+                else:
+                    errors.append({
+                        "step": "refresh",
+                        "path": item["new"],
+                        "error": str(err),
+                    })
+        except OSError as exc:
+            errors.append({
+                "step": "refresh-stat",
+                "path": item["new"],
+                "error": str(exc),
+            })
     for item in plan.get("copies", []):
         err = _copy_one(source, target, item["path"])
         if err is None:
