@@ -270,6 +270,41 @@ footer a {{ color:#d65f65; font-weight:650; text-decoration:none; }}
 """
 
 
+def prune_unused_previews(years, lib):
+    """Delete preview JPEGs and video proxies no longer referenced by the map.
+
+    Renames, removals and deduplication leave old hashed files behind; only
+    files referenced by the freshly built map data are kept.
+    """
+    wanted = set()
+    for y in years.values():
+        for p in y.get("points", []):
+            if len(p) > 6 and p[6]:
+                wanted.add(p[6])
+    removed = removed_dirs = 0
+    for dirname, pattern in (("previews", "*.jpg"), ("video_previews", "*.mp4")):
+        base = lib / dirname
+        if not base.is_dir():
+            continue
+        for f in base.rglob(pattern):
+            rel = f.relative_to(lib).as_posix()
+            if rel not in wanted:
+                try:
+                    f.unlink()
+                    removed += 1
+                except OSError:
+                    pass
+        for d in sorted((p for p in base.rglob("*") if p.is_dir()),
+                        key=lambda p: len(p.parts), reverse=True):
+            try:
+                d.rmdir()
+                removed_dirs += 1
+            except OSError:
+                pass
+    print("pruned unused previews/proxies:", removed, "empty dirs:", removed_dirs, flush=True)
+    return removed
+
+
 def run_build(cfg):
     lib = Path(cfg["library_dir"])
     raw = json.loads((lib / "data" / "photo_points.json").read_text(encoding="utf-8"))
@@ -380,10 +415,12 @@ def run_build(cfg):
         _render_index(per_year, title, year_prefix="by-year/", overview_href="all-years.html"),
         encoding="utf-8",
     )
+    removed = prune_unused_previews(years, lib)
     summary = {
         "years": len(years),
         "items": len(points),
         "gpx": route_summary,
+        "pruned_previews": removed,
         "by_year": {y: years[str(y)]["count"] for y in sorted(int(k) for k in years)},
     }
     print(json.dumps(summary, ensure_ascii=False), flush=True)

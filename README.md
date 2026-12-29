@@ -14,6 +14,8 @@ on Windows, macOS and Linux. It can also keep a backup in sync on another disk.
   place rules provide a reliable anchor.
 - Generates browser-friendly JPEG previews and compact local H.264/AAC video
   previews (small enough for every browser and safe to keep offline).
+- Removes previews and video proxies that are no longer referenced after
+  renames, removals, date corrections or deduplication.
 - Creates standalone offline maps for each year and a combined all-years map.
 - Displays GPX trip routes, but only for albums that actually have a matching
   GPX file.
