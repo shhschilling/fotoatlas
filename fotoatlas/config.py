@@ -93,6 +93,11 @@ def load_config(path):
     """Load a JSON config, resolve paths relative to the config file."""
     path = Path(path).expanduser().resolve()
     raw = json.loads(path.read_text(encoding="utf-8"))
+    return resolve_config(path, raw)
+
+
+def resolve_config(path, raw):
+    """Apply defaults to a settings dictionary without modifying it."""
     cfg = _deep_merge(DEFAULTS, raw)
     base = path.parent
     cfg["_config_path"] = str(path)

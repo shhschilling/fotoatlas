@@ -1,12 +1,40 @@
 param(
-    [string]$Config = "config.json",
+    [string]$Config,
     [int]$Workers = 2,
     [switch]$Backup,
-    [string]$ApplyPlan = ""
+    [string]$ApplyPlan,
+    [string]$Photos,
+    [string]$Output,
+    [string]$BackupDir,
+    [string]$Title,
+    [switch]$Geocode,
+    [switch]$NoGeocode,
+    [switch]$Save,
+    [switch]$Help
 )
 
+if ($Help) {
+    Write-Output @'
+First run: .\update.ps1 -Photos "Photos" -Output "My Atlas" -Save
+Refresh:   .\update.ps1
+Open index.html in the output folder when the build finishes.
+
+-Photos DIR       Folder containing your photos
+-Output DIR       Folder for index.html and previews
+-Title NAME       Name displayed in the atlas
+-Geocode          Look up folder names offline for photos without GPS
+-NoGeocode        Disable that lookup
+-BackupDir DIR    Set the backup destination
+-Save             Remember folder, title and geocoding settings
+-Config FILE      Use a different settings file
+-Workers N        Set preview workers for this run
+-Backup           Create a backup plan (dry run)
+-ApplyPlan FILE   Apply a reviewed plan to its recorded destination
+'@
+    return
+}
+
 $ErrorActionPreference = "Stop"
-Set-Location $PSScriptRoot
 
 $candidates = @(
     $env:FOTOATLAS_PYTHON,
@@ -37,24 +65,17 @@ if ($LASTEXITCODE -ne 0) {
     throw "Photo Atlas: Pillow is missing. Install it with: pip install -r requirements.txt"
 }
 
-if (-not (Test-Path $Config)) {
-    throw "Photo Atlas: config not found: $Config. Copy config.example.json to config.json and edit it first."
-}
+$options = @("--workers", "$Workers")
+if ($Config)    { $options += @("--config", $Config) }
+if ($Photos)    { $options += @("--photos", $Photos) }
+if ($Output)    { $options += @("--output", $Output) }
+if ($BackupDir) { $options += @("--backup-dir", $BackupDir) }
+if ($Title)     { $options += @("--title", $Title) }
+if ($Geocode)   { $options += "--geocode" }
+if ($NoGeocode) { $options += "--no-geocode" }
+if ($Save)      { $options += "--save" }
+if ($Backup)    { $options += "--backup" }
+if ($ApplyPlan) { $options += @("--apply-plan", $ApplyPlan) }
 
-Write-Host "Photo Atlas: updating maps (config: $Config)"
-& $pyExe @pyArgs -m fotoatlas -c $Config update --workers $Workers
+& $pyExe @pyArgs -u (Join-Path $PSScriptRoot "update.py") @options
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-if ($Backup) {
-    Write-Host "Photo Atlas: creating backup sync plan"
-    & $pyExe @pyArgs -m fotoatlas -c $Config sync
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-}
-
-if ($ApplyPlan) {
-    Write-Host "Photo Atlas: applying backup plan: $ApplyPlan"
-    & $pyExe @pyArgs -m fotoatlas -c $Config sync --apply $ApplyPlan
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-}
-
-Write-Host "Photo Atlas: done"

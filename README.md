@@ -40,8 +40,7 @@ on Windows, macOS and Linux. It can also keep a backup in sync on another disk.
 
 > [!IMPORTANT]
 > **The main output is `index.html`, the start page for your photo atlas.**
-> Photo Atlas creates it from your photos when you run the build in step 4.
-> You choose the output folder (`library_dir`) in step 3.
+> Step 3 builds the atlas from your photos. Step 4 shows you where to open it.
 
 ### 1. Open the project folder
 
@@ -63,78 +62,78 @@ Run `ls` to check your location. You should see [config.example.json](config.exa
 `requirements.txt`, `update.sh` and `update.ps1` together. Stay in this folder
 for the remaining steps. Your photos can stay wherever they are.
 
-### 2. Install the dependencies and create your settings file
+### 2. Install the dependencies
 
-The first command installs the required Python packages. The second copies
-the supplied template `config.example.json` to a new file named `config.json`
-**in the same folder**. If you already have `config.json`, it is left untouched.
+Run the command for your system from the project folder.
 
 **macOS or Linux**
 
 ```bash
 python3 -m pip install -r requirements.txt
-cp -n config.example.json config.json
 ```
 
 **Windows PowerShell**
 
 ```powershell
 python -m pip install -r requirements.txt
-if (!(Test-Path .\config.json)) { Copy-Item .\config.example.json .\config.json }
 ```
 
-### 3. Tell Photo Atlas where your photos are
+### 3. Choose your folders and build the atlas
 
-Open `config.json` in a plain-text editor and replace the example paths.
-On a Mac, you can run `open -e config.json`. On Windows, run `notepad config.json`.
-
-| Setting | What to enter | Example on macOS |
-| --- | --- | --- |
-| `photos_root` | Folder containing your existing photos | `/Users/alex/Pictures/Photos` |
-| `library_dir` | Folder where Photo Atlas will create the map and previews | `/Users/alex/Documents/PhotoAtlas` |
-| `target_root` inside `backup` | Backup destination, only needed for backup commands | `/Volumes/Backup/Photos` |
-
-On Windows, forward slashes work in JSON paths, for example
-`C:/Users/Alex/Pictures/Photos`. Review the sample filters and manual place
-rules, including the Kyoto example, then save `config.json`.
-
-### 4. Build your photo atlas
-
-In the same terminal, run the script from the project folder.
+Replace the first path with your photo collection and the second with a folder
+for the atlas. Keep the quotation marks around each path, especially if it
+contains spaces. The script creates the output folder and saves your choices
+with `--save` (PowerShell `-Save`). You can skip editing JSON entirely.
 
 **macOS or Linux**
 
 ```bash
-./update.sh
+./update.sh --photos "$HOME/Pictures/Photos" --output "$HOME/Documents/PhotoAtlas" --save
 ```
 
 **Windows PowerShell**
 
 ```powershell
-.\update.ps1
+.\update.ps1 -Photos "$HOME\Pictures\Photos" -Output "$HOME\Documents\PhotoAtlas" -Save
 ```
 
-### 5. Double-click `index.html` to open your atlas
+**Older photos without GPS?** Add `--geocode` (PowerShell `-Geocode`) to the
+command above to [look up folder names offline](#find-places-from-folder-names-optional).
+This feature is off by default.
 
-Once the build finishes, open the folder you set as `library_dir` in Finder
-or File Explorer. **Double-click `index.html`** at the top level of that folder.
-With the example settings above, the file is
-`/Users/alex/Documents/PhotoAtlas/index.html`.
+### 4. Double-click `index.html` to open your atlas
+
+The script prints the full path to **`index.html`** when the build finishes.
+Open the output folder in Finder or File Explorer and **double-click
+`index.html`**. With the example above, look in **Documents → PhotoAtlas**.
 
 Your browser opens the start page. Click **All years together** to see your
 photos on one world map, or select a year to explore its trips. Click a pin
 to see the photos. Keep the generated files and folders together so the maps
 and previews work offline.
 
-To refresh the map later, return to the project folder and repeat step 4.
-The default update leaves your backup alone.
+### 5. Refresh the atlas or change settings
 
-Useful script options:
+After saving your folders, run `./update.sh` (PowerShell `.\update.ps1`) from the
+project folder whenever you add photos. Use these options to change the next
+build. Add `--save` or `-Save` to keep changed settings for future builds.
 
-```bash
-./update.sh --backup          # also create a backup plan (dry run)
-./update.sh --help            # show all options
-```
+| macOS or Linux | Windows PowerShell | Effect |
+| --- | --- | --- |
+| `--photos DIR` | `-Photos DIR` | Read photos from this folder. |
+| `--output DIR` | `-Output DIR` | Create the atlas and previews here. |
+| `--title "My trips"` | `-Title "My trips"` | Name the atlas. |
+| `--geocode` | `-Geocode` | Use place names in folders for photos without GPS. |
+| `--no-geocode` | `-NoGeocode` | Turn off that lookup. |
+| `--backup-dir DIR` | `-BackupDir DIR` | Set the backup destination. |
+| `--save` | `-Save` | Remember folder, title and geocoding settings in `config.json`. |
+| `--config FILE` | `-Config FILE` | Use another settings file. Add the save option to create it. |
+| `--workers 4` | `-Workers 4` | Use four preview workers for this run. |
+| `--backup` | `-Backup` | Generate a backup plan for review (dry run). |
+| `--apply-plan FILE` | `-ApplyPlan FILE` | Apply a reviewed plan to the destination recorded in it. |
+| `--help` | `-Help` | Show available options. |
+
+Building a map leaves your backup alone. Backup actions are never saved.
 
 ## Commands
 
@@ -170,8 +169,10 @@ photos without existing GPS tags and marks the written values as approximate.
 
 ## Configuration
 
-Copy `config.example.json` to `config.json`. Paths are resolved relative to the
-configuration file when they are not absolute.
+The save option creates or updates `config.json` beside the scripts and keeps
+your other settings. For advanced rules, see [config.example.json](config.example.json).
+Relative paths on the command line start in your current folder. Relative paths
+inside a settings file start in the folder containing that file.
 
 - `title`: name shown in generated pages.
 - `photos_root`: root folder of the photo collection.
@@ -201,17 +202,24 @@ configuration file when they are not absolute.
 
 ## Find places from folder names (optional)
 
-To locate older photos without GPS, set `places.geocode.enabled` to `true` in
-`config.json` and run `./update.sh` (Windows: `.\update.ps1`). Keep your other
-place settings. The relevant part of the configuration looks like this:
+After saving your folders in step 3, try a single build with offline
+geocoding. Your original photos and saved settings stay unchanged.
 
-```json
-{
-  "places": {
-    "geocode": { "enabled": true }
-  }
-}
+**macOS or Linux**
+
+```bash
+./update.sh --geocode
 ```
+
+**Windows PowerShell**
+
+```powershell
+.\update.ps1 -Geocode
+```
+
+To enable it for future builds, run `./update.sh --geocode --save` or
+`.\update.ps1 -Geocode -Save`. To turn it off again, run
+`./update.sh --no-geocode --save` or `.\update.ps1 -NoGeocode -Save`.
 
 Use a town, region and country when you know them. **The order is up to you.**
 Even a town on its own can work. Dates, punctuation, repeated spaces, accents
