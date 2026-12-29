@@ -109,17 +109,6 @@ python -m fotoatlas -c config.json write-approx-gps --apply
 `write-approx-gps` is a dry run unless `--apply` is passed. ExifTool only updates
 photos without existing GPS tags and marks the written values as approximate.
 
-### Renaming photos by place
-
-If you rename photos or folders to include the place (for example
-`20250701_1200 - Kyoto.jpg`), also write the approximate location into the photo
-metadata with `write-approx-gps` so other applications can see where the file was
-taken. The backup sync is rename-aware: a renamed file is moved on the target
-instead of being copied. When its content or metadata changed together with the
-rename (for example because approximate GPS was written), the moved file is
-refreshed from the source (`move + refresh`), so the backup keeps the current
-EXIF data without leaving a duplicate behind.
-
 ## Configuration
 
 Copy `config.example.json` to `config.json`. Paths are resolved relative to the
