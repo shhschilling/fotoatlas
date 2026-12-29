@@ -1,14 +1,26 @@
 # Photo Atlas
 
-A local-first photo map and backup workflow for Windows, macOS, and Linux.
+## Double-click `index.html` to open your photo atlas
+
+1. Open the atlas folder in Finder or File Explorer. If you received a ZIP file,
+   extract the entire folder first.
+2. **Double-click `index.html`** next to `all-years.html` and the `by-year` folder.
+   Your browser opens the start page.
+3. Click **All years together** to see your photos on one world map, or click
+   a **year** to explore that year's trips. Click a pin to see the photos.
+
+The atlas works offline. Keep the whole folder together so the maps and previews
+load. Anyone with a complete atlas can view it without installing Python.
+
+**Building your own atlas?** Follow [Installation and quick start](#installation-and-quick-start).
+The first build creates `index.html` in the output folder you choose (`library_dir`).
 
 > **Built with DeepSeek.**
 
-Photo Atlas turns an existing folder of photos into an interactive offline map
-and keeps a backup copy in sync with an external disk or another folder.
-Metadata, previews, and map pages stay on your computer.
-
 ## Features
+
+Photo Atlas turns your existing photo folders into an interactive offline map
+on Windows, macOS and Linux. It can also keep a backup in sync on another disk.
 
 - Reads capture dates and GPS coordinates from photo and video metadata.
 - Shows GPS-located media on an interactive map, grouped by year and album.
@@ -112,9 +124,10 @@ In the same terminal, run the script from the project folder.
 .\update.ps1
 ```
 
-Open `index.html` in your chosen `library_dir` to browse the map offline.
-For the example above, open `/Users/alex/Documents/PhotoAtlas/index.html`.
-The combined map is in `all-years.html` and individual years are in `by-year/`.
+When the script finishes, open your `library_dir` folder and **double-click
+`index.html`**. In the example above, that file is
+`/Users/alex/Documents/PhotoAtlas/index.html`. Click **All years together**
+or choose a year on the start page.
 
 To refresh the map later, return to the project folder and repeat step 4.
 The default update leaves your backup alone.
