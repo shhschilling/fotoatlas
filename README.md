@@ -137,6 +137,13 @@ build. Add `--save` or `-Save` to keep changed settings for future builds.
 
 Building a map leaves your backup alone. Backup actions are never saved.
 
+Runs are incremental and idempotent: when no photos, settings or assets changed,
+the existing snapshot and scan cache are reused and generated pages are not
+rewritten. Changes are detected with content fingerprints rather than build
+timestamps, and preview/proxy writers also recognise sync-client conflict copies
+(e.g. `name.jpg (2026-12-30 10:00:00 +0000)`), so synced folders do not cause
+endless re-conversion.
+
 ## Commands
 
 ```bash

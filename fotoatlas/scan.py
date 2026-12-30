@@ -8,11 +8,40 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from . import cache
 from .infer import infer_approximate
 from .media import VIDEO_EXTS, read_metadata, valid_coords
-from .snapshot import latest_snapshot
+from .snapshot import latest_snapshot, snapshot_fingerprint
 
 SF_DATALESS = 0x40000000
+SCAN_CACHE_VERSION = 1
+
+
+def _scan_cache_key(payload, cfg):
+    """Content fingerprint of the frozen snapshot plus inference settings."""
+    relevant = {
+        "photos_root": cfg.get("photos_root"),
+        "library_dir": cfg.get("library_dir"),
+        "filters": cfg.get("filters"),
+        "places": cfg.get("places"),
+    }
+    return cache.digest({
+        "version": SCAN_CACHE_VERSION,
+        "source_root": payload.get("source_root") or cfg.get("photos_root"),
+        "snapshot": snapshot_fingerprint(payload.get("files", [])),
+        "config": relevant,
+    })
+
+
+def _summary_from_output(output):
+    return {
+        "files": output.get("total_files_considered", 0),
+        "gps_points": len(output.get("points", [])),
+        "approx_points": len(output.get("approx_points", [])),
+        "unlocated": len(output.get("unlocated", [])),
+        "status": output.get("status", {}),
+        "inference": output.get("inference", {}),
+    }
 
 
 def fallback_year_from_path(rel):
@@ -65,6 +94,17 @@ def run_scan(cfg, snapshot=None):
     snap_path = Path(snapshot) if snapshot else latest_snapshot(lib)
     payload = json.loads(snap_path.read_text(encoding="utf-8"))
     root = Path(payload.get("source_root") or cfg["photos_root"])
+    out = lib / "data" / "photo_points.json"
+    cache_key = _scan_cache_key(payload, cfg)
+    try:
+        cached = json.loads(out.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cached = None
+    if isinstance(cached, dict) and cached.get("cache_key") == cache_key:
+        summary = _summary_from_output(cached)
+        summary["cached"] = True
+        print(json.dumps(summary, ensure_ascii=False), flush=True)
+        return summary
     status = Counter()
     points = []
     unlocated = []
@@ -145,6 +185,7 @@ def run_scan(cfg, snapshot=None):
     approx.sort(key=lambda p: (p.get("year") or 0, p.get("date") or "", p["path"]))
     output = {
         "generated": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "cache_key": cache_key,
         "source_root": str(root),
         "snapshot": str(snap_path),
         "total_files_considered": len(payload.get("files", [])),
@@ -152,10 +193,12 @@ def run_scan(cfg, snapshot=None):
         "points": points,
         "approx_points": approx,
         "unlocated": unresolved,
+        "inference": infer_stats,
     }
-    out = lib / "data" / "photo_points.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(output, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    cache.write_if_changed(
+        out, json.dumps(output, ensure_ascii=False, separators=(",", ":"))
+    )
     summary = {
         "files": len(payload.get("files", [])),
         "gps_points": len(points),

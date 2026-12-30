@@ -7,9 +7,24 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from . import cache
 from .filters import FilterSet
 
 SF_DATALESS = 0x40000000
+
+
+def snapshot_fingerprint(files):
+    """Fingerprint the observable media list, ignoring timestamps of the scan."""
+    core = [
+        {
+            "path": f.get("path"),
+            "size": f.get("size"),
+            "mtime_ns": f.get("mtime_ns"),
+            "dataless": bool(f.get("dataless")),
+        }
+        for f in sorted(files, key=lambda x: x.get("path") or "")
+    ]
+    return cache.digest({"version": 1, "files": core})
 
 
 def latest_snapshot(library_dir):
@@ -61,29 +76,61 @@ def run_snapshot(cfg):
                 "blocks": getattr(st, "st_blocks", 0),
                 "dataless": bool(getattr(st, "st_flags", 0) & SF_DATALESS),
             })
+    fingerprint = snapshot_fingerprint(files)
+    out_dir = library_dir / "data" / "snapshots"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    counts = Counter("dataless" if x["dataless"] else "local" for x in files)
+    try:
+        previous_path = latest_snapshot(library_dir)
+        previous = json.loads(previous_path.read_text(encoding="utf-8"))
+        previous_fp = previous.get("fingerprint") or snapshot_fingerprint(
+            previous.get("files", [])
+        )
+    except (OSError, ValueError, FileNotFoundError):
+        previous_path = None
+        previous_fp = None
+    if (
+        previous_path is not None
+        and previous_fp == fingerprint
+        and previous.get("source_root") == str(root)
+    ):
+        # No media changed: keep the existing frozen snapshot instead of
+        # creating a new file on every run.
+        summary = {
+            "snapshot": str(previous_path),
+            "files": len(files),
+            "counts": dict(counts),
+            "skipped": skipped,
+            "seconds": round(time.time() - t0, 1),
+            "unchanged": True,
+        }
+        print(json.dumps(summary, ensure_ascii=False), flush=True)
+        return summary
+
     stamp = time.strftime("%Y%m%d-%H%M%S")
     payload = {
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "source_root": str(root),
+        "fingerprint": fingerprint,
         "files": files,
     }
-    out_dir = library_dir / "data" / "snapshots"
-    out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / (stamp + ".json")
-    tmp = out.with_suffix(".tmp")
-    tmp.write_text(
-        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
+    # Avoid overwriting a snapshot taken within the same second.
+    suffix = 1
+    while out.exists():
+        out = out_dir / f"{stamp}-{suffix}.json"
+        suffix += 1
+    cache.write_if_changed(
+        out, json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     )
-    os.replace(tmp, out)
-    (out_dir / "LATEST.txt").write_text(out.name + "\n", encoding="utf-8")
-    counts = Counter("dataless" if x["dataless"] else "local" for x in files)
+    cache.write_if_changed(out_dir / "LATEST.txt", out.name + "\n")
     summary = {
         "snapshot": str(out),
         "files": len(files),
         "counts": dict(counts),
         "skipped": skipped,
         "seconds": round(time.time() - t0, 1),
+        "unchanged": False,
     }
     print(json.dumps(summary, ensure_ascii=False), flush=True)
     return summary

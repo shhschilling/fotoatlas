@@ -16,6 +16,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+from . import cache
+
 SF_DATALESS = 0x40000000
 
 
@@ -41,13 +43,15 @@ def convert(task):
     rel, year, outroot, source, force = task
     out = Path(outroot) / proxy_rel(year, rel)
     out.parent.mkdir(parents=True, exist_ok=True)
-    if out.exists() and not force:
-        try:
-            ost = out.stat()
-            if ost.st_size > 1000 and not (getattr(ost, "st_flags", 0) & SF_DATALESS):
-                return "skipped", rel, 0, None
-        except OSError:
-            pass
+    if not force:
+        existing = cache.existing_artifact(out)
+        if existing is not None:
+            try:
+                ost = existing.stat()
+                if ost.st_size > 1000 and not (getattr(ost, "st_flags", 0) & SF_DATALESS):
+                    return "skipped", rel, 0, None
+            except OSError:
+                pass
     tmp = out.with_name(f"{out.stem}.{os.getpid()}.tmp.mp4")
     try:
         messages = []
@@ -178,8 +182,9 @@ def run_video_proxies(cfg, workers=2, limit=0):
         "failures": failures[:30],
     }
     (lib / "data").mkdir(parents=True, exist_ok=True)
-    (lib / "data" / "video_proxy_summary.json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+    cache.write_if_changed(
+        lib / "data" / "video_proxy_summary.json",
+        json.dumps(summary, ensure_ascii=False, indent=2),
     )
     print(json.dumps(summary, ensure_ascii=False), flush=True)
     return summary

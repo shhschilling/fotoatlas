@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
+from . import cache
 from .gpx import attach_gpx_routes, derive_photo_routes, derive_daily_routes
 
 ASSET_DIR = Path(__file__).resolve().parent.parent / "assets"
@@ -150,11 +151,13 @@ def _compact_for_years(points, cfg, lib):
             if p.get("kind") == "image":
                 digest = hashlib.sha1(p["path"].encode("utf-8")).hexdigest()[:16]
                 rel = f"previews/{p['year']}/{digest}.jpg"
-                entry[6] = rel if (lib / rel).is_file() else ""
+                found = cache.existing_artifact(lib / rel)
+                entry[6] = found.relative_to(lib).as_posix() if found else ""
             elif p.get("kind") == "video":
                 digest = hashlib.sha1(p["path"].encode("utf-8")).hexdigest()[:16]
                 rel = f"video_previews/{p['year']}/{digest}.mp4"
-                entry[6] = rel if (lib / rel).is_file() else ""
+                found = cache.existing_artifact(lib / rel)
+                entry[6] = found.relative_to(lib).as_posix() if found else ""
             compact.append(entry)
         dates = [p.get("date") for p in pts_sorted if p.get("date")]
         days = len({d[:10] for d in dates})
@@ -282,13 +285,22 @@ def prune_unused_previews(years, lib):
             if len(p) > 6 and p[6]:
                 wanted.add(p[6])
     removed = removed_dirs = 0
-    for dirname, pattern in (("previews", "*.jpg"), ("video_previews", "*.mp4")):
+    for dirname, suffix in (("previews", ".jpg"), ("video_previews", ".mp4")):
         base = lib / dirname
         if not base.is_dir():
             continue
-        for f in base.rglob(pattern):
+        for f in base.rglob("*"):
+            if not f.is_file():
+                continue
+            if not f.name.lower().endswith(suffix) and cache.conflict_canonical_name(f.name) is None:
+                continue
             rel = f.relative_to(lib).as_posix()
             if rel not in wanted:
+                # Do not fight the sync client: keep conflict copies when the
+                # canonical preview/proxy is referenced by the map.
+                canonical = cache.conflict_canonical_name(f.name)
+                if canonical and (f.parent / canonical).relative_to(lib).as_posix() in wanted:
+                    continue
                 try:
                     f.unlink()
                     removed += 1
@@ -305,6 +317,38 @@ def prune_unused_previews(years, lib):
     return removed
 
 
+def _asset_fingerprint(template_path, assets_dir):
+    """Content fingerprint of the page template and embedded web assets."""
+    parts = {"template": cache.file_digest(template_path)}
+    try:
+        for path in sorted(Path(assets_dir).iterdir()):
+            if path.is_file():
+                parts[path.name] = cache.file_digest(path)
+    except OSError:
+        pass
+    return cache.digest(parts)
+
+
+def _build_fingerprint(years, title, helper_url, route_summary, raw,
+                       source_root, lib, asset_fp):
+    """Fingerprint everything that influences the generated map pages.
+
+    The volatile ``generated`` timestamp is deliberately excluded; it is
+    reused when this fingerprint matches the previous build.
+    """
+    return cache.digest({
+        "version": 1,
+        "years": years,
+        "title": title,
+        "helper_url": helper_url,
+        "route_summary": route_summary,
+        "scanned_files": raw.get("total_files_considered"),
+        "source_root": str(source_root),
+        "library_dir": str(lib),
+        "assets": asset_fp,
+    })
+
+
 def run_build(cfg):
     lib = Path(cfg["library_dir"])
     raw = json.loads((lib / "data" / "photo_points.json").read_text(encoding="utf-8"))
@@ -313,30 +357,55 @@ def run_build(cfg):
     points += [p for p in raw.get("approx_points", []) if p.get("lat") is not None and p.get("lon") is not None]
     years = _compact_for_years(points, cfg, lib)
     title = cfg.get("title") or "My Photo Atlas"
-    generated = datetime.now(timezone.utc).isoformat(timespec="seconds")
     helper_url = (cfg["map"].get("helper_url") or "").rstrip("/")
     title_html = html.escape(title)
     lib.mkdir(parents=True, exist_ok=True)
     (lib / "data").mkdir(exist_ok=True)
     if not years:
+        generated = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        try:
+            previous = json.loads((lib / "data" / "travel_data.json").read_text(encoding="utf-8"))
+            if previous.get("years") == {} and previous.get("summary") == {} and previous.get("generated"):
+                generated = previous["generated"]
+        except (OSError, ValueError):
+            pass
         message = (
             f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{title_html}</title></head>"
             f"<body style='font-family:-apple-system,sans-serif;padding:40px'><h1>{title_html}</h1>"
             "<p>No located photos yet. Add GPS metadata to photos, configure <code>places.manual</code>, "
             "or add GPS-tagged neighbours in the same folder so approximate places can be inferred.</p></body></html>"
         )
-        (lib / "index.html").write_text(message, encoding="utf-8")
-        (lib / "data" / "travel_data.json").write_text(
+        cache.write_if_changed(lib / "index.html", message)
+        cache.write_if_changed(
+            lib / "data" / "travel_data.json",
             json.dumps({"generated": generated, "years": {}, "summary": {}}, ensure_ascii=False, indent=2),
-            encoding="utf-8",
         )
         print("no located points; wrote a placeholder index.html", flush=True)
         return {"years": 0, "points": 0}
 
     route_summary = attach_gpx_routes(cfg, years)
+    template_path = ASSET_DIR / "app_template.html"
+    assets = ASSET_DIR / "site-assets"
+    asset_fp = _asset_fingerprint(template_path, assets)
+    build_key = _build_fingerprint(
+        years, title, helper_url, route_summary, raw, source_root, lib, asset_fp
+    )
+    cache_path = lib / "data" / "build_cache.json"
+    generated = None
+    try:
+        previous_cache = json.loads(cache_path.read_text(encoding="utf-8"))
+        if previous_cache.get("key") == build_key and previous_cache.get("generated"):
+            generated = previous_cache["generated"]
+    except (OSError, ValueError):
+        pass
+    if not generated:
+        generated = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    cache.write_json_if_changed(
+        cache_path, {"key": build_key, "generated": generated}, indent=2
+    )
     basemap = ASSET_DIR / "offline_basemap.js"
     target_basemap = lib / "offline_basemap.js"
-    if not target_basemap.exists() or target_basemap.stat().st_size != basemap.stat().st_size:
+    if cache.file_digest(target_basemap) != cache.file_digest(basemap):
         shutil.copy2(str(basemap), str(target_basemap))
 
     def make_payload(mode, page_dir, asset_prefix):
@@ -359,26 +428,26 @@ def run_build(cfg):
         }
 
     full = make_payload("multi", lib / "site", "../")
-    (lib / "data" / "travel_data.json").write_text(
-        json.dumps(full, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    cache.write_if_changed(
+        lib / "data" / "travel_data.json",
+        json.dumps(full, ensure_ascii=False, separators=(",", ":")),
     )
     site = lib / "site"
     site.mkdir(exist_ok=True)
-    (site / "data.js").write_text(
+    cache.write_if_changed(
+        site / "data.js",
         "window.TRAVEL_DATA = " + json.dumps(full, ensure_ascii=False, separators=(",", ":")) + ";\n",
-        encoding="utf-8",
     )
-    template = (ASSET_DIR / "app_template.html").read_text(encoding="utf-8")
-    assets = ASSET_DIR / "site-assets"
+    template = template_path.read_text(encoding="utf-8")
     html_multi = _render_html(template, assets, full)
-    (site / "index.html").write_text(html_multi, encoding="utf-8")
+    cache.write_if_changed(site / "index.html", html_multi)
 
     all_payload = dict(full)
     all_payload["mode"] = "all"
     all_payload["asset_prefix"] = ""
     all_payload["original_prefix"] = _rel_prefix(source_root, lib)
-    (lib / "all-years.html").write_text(
-        _render_html(template, assets, all_payload), encoding="utf-8"
+    cache.write_if_changed(
+        lib / "all-years.html", _render_html(template, assets, all_payload)
     )
 
     by_year = lib / "by-year"
@@ -405,15 +474,15 @@ def run_build(cfg):
             "years": {ykey: ydata},
         }
         page = _render_html(template, assets, single_payload)
-        (by_year / f"{year}.html").write_text(page, encoding="utf-8")
+        cache.write_if_changed(by_year / f"{year}.html", page)
         per_year[year] = {"items": ydata["count"]}
-    (by_year / "index.html").write_text(
+    cache.write_if_changed(
+        by_year / "index.html",
         _render_index(per_year, title, year_prefix="", overview_href="../all-years.html"),
-        encoding="utf-8",
     )
-    (lib / "index.html").write_text(
+    cache.write_if_changed(
+        lib / "index.html",
         _render_index(per_year, title, year_prefix="by-year/", overview_href="all-years.html"),
-        encoding="utf-8",
     )
     removed = prune_unused_previews(years, lib)
     summary = {

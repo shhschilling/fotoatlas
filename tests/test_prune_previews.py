@@ -32,6 +32,25 @@ class PrunePreviewsTest(unittest.TestCase):
             self.assertFalse(drop_vid.exists())
             self.assertFalse((lib / "previews" / "1999").exists())
 
+    def test_keeps_sync_conflict_copies_of_referenced_previews(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lib = Path(tmp)
+            year = lib / "previews" / "2025"
+            year.mkdir(parents=True)
+            canonical = year / "keep.jpg"
+            conflict = year / "keep.jpg (2026-12-30 10:00:00 +0000)"
+            unrelated = year / "drop.jpg (2026-12-30 10:00:00 +0000)"
+            for path in (canonical, conflict, unrelated):
+                path.write_bytes(b"data")
+            years = {"2025": {"points": [
+                [0, 0, "", 0, 0, "", "previews/2025/keep.jpg"],
+            ]}}
+            removed = prune_unused_previews(years, lib)
+            self.assertEqual(removed, 1)
+            self.assertTrue(canonical.exists())
+            self.assertTrue(conflict.exists())
+            self.assertFalse(unrelated.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

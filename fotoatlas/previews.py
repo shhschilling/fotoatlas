@@ -9,6 +9,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from . import cache
+
 try:
     from PIL import Image, ImageOps
 except Exception:
@@ -96,8 +98,9 @@ def make_one(task):
     source = Path(source_text)
     dest = Path(dest_text)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.exists() and dest.stat().st_size > 500:
-        return "skipped", dest.stat().st_size, None
+    existing = cache.existing_artifact(dest)
+    if existing is not None and existing.stat().st_size > 500:
+        return "skipped", existing.stat().st_size, None
     errors = []
     if Image is not None:
         try:
@@ -161,8 +164,9 @@ def run_previews(cfg, workers=2, limit=0):
         "failures": failures[:30],
     }
     (lib / "data").mkdir(parents=True, exist_ok=True)
-    (lib / "data" / "preview_summary.json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+    cache.write_if_changed(
+        lib / "data" / "preview_summary.json",
+        json.dumps(summary, ensure_ascii=False, indent=2),
     )
     print(json.dumps(summary, ensure_ascii=False), flush=True)
     return summary
